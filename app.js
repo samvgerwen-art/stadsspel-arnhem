@@ -78,18 +78,41 @@ function noteer(soort, bron, regel) { try { const l = JSON.parse(localStorage.ge
 window.addEventListener('error', e => noteer(e.error && e.error.name, e.filename, e.lineno));
 window.addEventListener('unhandledrejection', e => { const m = String(e.reason && e.reason.stack || '').match(/([a-z]+\.js):(\d+)/); noteer(e.reason && e.reason.name, m && m[1], m && m[2]); });
 
+// ---------- tips op tijd: eerst zelf zoeken, na drie minuten een tip, na zes minuten de tweede en een uitweg
+const TIPTIJD = 180; // seconden per tip
+const klokStart = id => { S.klok = S.klok || {}; if (!S.klok[id]) { S.klok[id] = Date.now(); bewaar(); } };
+const klokWeg = id => { if (S && S.klok) delete S.klok[id]; };
+const tipN = id => S.klok && S.klok[id] ? Math.max(0, Math.min(2, Math.floor((Date.now() - S.klok[id]) / 1000 / TIPTIJD))) : 0;
+const tipOver = id => { const r = Math.max(0, Math.ceil(((tipN(id) + 1) * TIPTIJD * 1000 - (Date.now() - S.klok[id])) / 1000)); return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}`; };
+const metOver = (T, ok) => T && T.over !== undefined ? { ...T, doe: () => ok(T.over) } : T;
+function tipVak(inh, T) { // T: {id, t:[tip 1, tip 2], door, knop, doe, stil}
+  klokStart(T.id); const v = el('<section class="tips"><div class="tl" aria-live="polite"></div><p class="kl tk"></p></section>'), l = v.firstElementChild, k = v.lastElementChild, cam = inh.querySelector('.cam');
+  if (cam) inh.insertBefore(v, cam); else inh.append(v); let n = -1;
+  const tik = () => {
+    const m = tipN(T.id);
+    if (m !== n) {
+      const nieuw = n >= 0; n = m; l.innerHTML = T.t.slice(0, m).map((t, i) => { const [a, b, c] = cam && i < m - 1 ? ['details', 'summary', 'details'] : ['div', 'h3', 'div']; return `<${a} class="tip"><${b}>Tip ${i + 1}</${b}>${esc(typeof t === 'function' ? t() : t).split('\n').map(r => `<p>${r}</p>`).join('')}</${c}>`; }).join('') + (m === 2 && T.door ? `<p class="door">${esc(typeof T.door === 'function' ? T.door() : T.door)}</p>` : '');
+      if (m === 2 && T.doe) { const b = el(`<button type="button" class="k w">${esc(T.knop || 'Ga door')}</button>`); b.onclick = () => T.doe(); l.append(b); }
+      l.hidden = !m; k.hidden = m === 2; S.gezien = S.gezien || {}; if (S.gezien[T.id] !== m) { S.gezien[T.id] = m; bewaar(); } if (nieuw) { tril(); if (l.getBoundingClientRect().top > innerHeight * .8 || l.getBoundingClientRect().bottom < 60) l.scrollIntoView({ block: 'center' }); }
+    }
+    if (T.zwijg) k.hidden = true; else if (m < 2) k.textContent = T.stil ? (m ? 'Er komt straks nog een tip.' : 'Neem de tijd. Duurt het lang, dan komt er vanzelf een tip.') : m ? `Nog een tip over ${tipOver(T.id)}.` : `Probeer het eerst zelf. Tip over ${tipOver(T.id)}.`;
+  };
+  if (S.proef) { const b = el('<button type="button" class="k w">Proefstand: toon de volgende tip nu</button>'); b.onclick = () => { S.klok[T.id] -= TIPTIJD * 1000; bewaar(); tik(); if (tipN(T.id) === 2) b.remove(); }; if (tipN(T.id) < 2) v.append(b); }
+  tik(); const t = setInterval(tik, 500); bijVertrek(() => clearInterval(t));
+}
+
 // ---------- schermen
 let opruim = [];
 const bijVertrek = f => opruim.push(f);
 function leeg() { for (const f of opruim.splice(0)) try { f(); } catch (e) { } }
-function scherm({ kop = '', titel = '', html = '', knoppen = [], donker = false, terug = null, klas = '' }) {
+function scherm({ kop = '', titel = '', html = '', knoppen = [], donker = false, terug = null, klas = '', tips = null }) {
   leeg(); document.body.className = donker ? 'donker' : '';
   const a = $('#app'); a.replaceChildren();
   if (S && S.proef) a.append(el('<div class="proef">Proefstand. De plaatsbepaling is uit.</div>'));
   const k = el(`<div class="kop"><span>${SP && kop ? merk(SP.id, S ? verte() : 0) : ''}${esc(kop)}</span></div>`);
   if (terug) { const b = el(`<button type="button">${esc(terug[0])}</button>`); b.onclick = terug[1]; k.append(b); }
   a.append(k);
-  const inh = el(`<div class="inh ${klas}">${titel ? `<h1 tabindex="-1">${esc(titel)}</h1>` : ''}${html}</div>`); a.append(inh);
+  const inh = el(`<div class="inh ${klas}">${titel ? `<h1 tabindex="-1">${esc(titel)}</h1>` : ''}${html}</div>`); a.append(inh); if (tips && tips.t && S) tipVak(inh, tips);
   const v = el('<div class="voet"></div>');
   for (const [t, f, w] of knoppen) { const b = el(`<button type="button" class="k ${w || ''}">${esc(t)}</button>`); b.onclick = () => f(b); v.append(b); }
   if (knoppen.length) a.append(v);
@@ -97,7 +120,7 @@ function scherm({ kop = '', titel = '', html = '', knoppen = [], donker = false,
   return a;
 }
 const naarKaart = () => ['Kaart', () => kaart()];
-const toon = o => new Promise(ok => scherm({ terug: S && S.gestart ? naarKaart() : null, ...o, knoppen: [...(o.extra || []), [o.knop || 'Verder', () => ok(true)]] }));
+const toon = o => new Promise(ok => scherm({ terug: S && S.gestart ? naarKaart() : null, ...o, tips: metOver(o.tips, ok), knoppen: [...(o.extra || []), [o.knop || 'Verder', () => ok(true)]] }));
 const kies = (o, opties) => new Promise(ok => {
   const a = scherm({ terug: S && S.gestart ? naarKaart() : null, ...o, html: (o.html || '') + '<div class="keu"></div>' }), d = a.querySelector('.keu');
   opties.forEach((t, i) => { const b = el(`<button type="button">${esc(t)}</button>`); b.onclick = () => ok(i); d.append(b); });
@@ -105,7 +128,7 @@ const kies = (o, opties) => new Promise(ok => {
 function vraag(o, velden) { // velden: [naam, label, {type, keur, wat, hulp}]
   return new Promise(ok => {
     const a = scherm({
-      terug: S && S.gestart ? naarKaart() : null, ...o,
+      terug: S && S.gestart ? naarKaart() : null, ...o, tips: metOver(o.tips, ok),
       html: (o.html || '') + velden.map(([n, l, v = {}]) => `<label>${esc(l)}<input name="${n}" type="text" inputmode="${v.type === 'getal' ? 'numeric' : 'text'}" class="${v.gz ? 'gz' : ''}" maxlength="${v.max || 60}" autocomplete="off" autocapitalize="${v.gz ? 'characters' : 'sentences'}" spellcheck="false" value="${esc(v.wat || '')}"></label>${v.hulp ? `<p class="kl">${esc(v.hulp)}</p>` : ''}`).join('') + '<div class="fout" hidden role="alert"></div>',
       knoppen: [...(o.extra || []), [o.knop || 'Verder', async () => {
         const u = {}; for (const [n] of velden) u[n] = a.querySelector(`[name="${n}"]`).value.trim();
@@ -128,7 +151,7 @@ function vasthouden(o, tekst, geheim) { // tonen zolang je drukt
 function aftellen(o, sec, vrij = 0) { // knop komt vrij na `vrij` seconden
   return new Promise(ok => {
     const eind = Date.now() + sec * 1000, begin = Date.now(); let af = false;
-    const a = scherm({ terug: naarKaart(), ...o, html: `${o.html || ''}<div class="tel" role="timer">${sec}</div>${o.onder || ''}`, knoppen: [...(o.hulp ? [['Hulp', async () => { await o.hulp(); ok('opnieuw'); }, 'w']] : []), [o.knop || 'Verder', () => ok()]] });
+    const a = scherm({ terug: naarKaart(), ...o, html: `${o.html || ''}<div class="tel" role="timer">${sec}</div>${o.onder || ''}`, knoppen: [[o.knop || 'Verder', () => ok()]] });
     const t = a.querySelector('.tel'), b = a.querySelector('.voet .k:last-child'); b.disabled = vrij > 0;
     const tik = setInterval(() => {
       const r = Math.max(0, Math.ceil((eind - Date.now()) / 1000)); t.textContent = r > 90 ? `${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')}` : r;
@@ -136,6 +159,9 @@ function aftellen(o, sec, vrij = 0) { // knop komt vrij na `vrij` seconden
       if (!r && !af) { af = true; b.disabled = false; tril(); if (o.vanzelf) ok(); }
     }, 200); blijfWakker(); bijVertrek(() => { clearInterval(tik); magSlapen(); });
   });
+}
+function speur(o, vrij = 10) { // zelf rondkijken, zonder aftelklok. De knop komt vrij na een paar tellen
+  return new Promise(ok => { const a = scherm({ terug: naarKaart(), ...o, knoppen: [[o.knop || 'Verder', () => ok()]] }), b = a.querySelector('.voet .k:last-child'), begin = Date.now(); b.disabled = true; const t = setInterval(() => { if (Date.now() - begin >= vrij * 1000 || S.proef) { b.disabled = false; clearInterval(t); } }, 200); bijVertrek(() => clearInterval(t)); });
 }
 const tril = () => { try { navigator.vibrate && navigator.vibrate([90, 60, 90]); } catch (e) { } };
 
@@ -223,7 +249,7 @@ function camera(o) {
   return new Promise(ok => {
     let klaar = false, laatste = [], codes = [];
     const a = scherm({
-      kop: SP ? SP.naam : '', terug: S && S.gestart ? naarKaart() : null, ...o,
+      kop: SP ? SP.naam : '', terug: S && S.gestart ? naarKaart() : null, ...o, tips: metOver(o.tips, w => eind(w)),
       html: `${o.html || ''}<div class="cam"><video playsinline muted autoplay disablepictureinpicture></video><svg class="kad"></svg><div class="laag" hidden></div><div class="st">Camera start…</div></div><div class="fout" hidden role="alert"></div>
       <details class="hand"><summary>Camera werkt niet?</summary><p class="kl">Onder elk teken staat een getal van vier cijfers. ${o.aantal > 1 ? 'Typ ze van links naar rechts, met een spatie ertussen.' : 'Typ het hier.'}</p><label>Getal onder het teken<input type="text" inputmode="numeric" autocomplete="off" maxlength="30"></label><button type="button" class="k w" style="margin-top:9px">Gebruik dit getal</button></details>`,
       knoppen: o.sluiter ? [[o.sluiter, b => schiet(b)]] : (o.knoppen || []).map(([t, f, w]) => [t, b => f(b, eind), w])
@@ -231,7 +257,7 @@ function camera(o) {
     const vid = a.querySelector('video'), st = a.querySelector('.st'), kad = a.querySelector('.kad'), laag = a.querySelector('.laag'), fout = a.querySelector('.fout'), sl = o.sluiter ? a.querySelector('.voet .k:last-child') : null;
     const cv = document.createElement('canvas'), cx = cv.getContext('2d', { willReadFrequently: true });
     const zeg = t => { if (st.textContent !== t) st.textContent = t; };
-    const eind = w => { if (klaar || w === undefined || w === null) return; klaar = true; tril(); ok(w); };
+    const eind = w => { if (klaar || w === undefined || w === null) return; klaar = true; tril(); if (o.tips && o.tips.los) klokWeg(o.tips.id); ok(w); };
     if (sl) sl.disabled = !!o.moet;
     const hand = a.querySelector('.hand');
     hand.querySelector('button').onclick = async () => {
@@ -301,7 +327,8 @@ function keurFoto(g, w, h, o, zoekZelf) { // licht, beeldinhoud en (bij een loss
   return '';
 }
 // één teken scannen
-const zegel = (ids, o) => camera({ ...o, beeld: (z, zeg) => { const q = z.find(x => ids.includes(x.id)); if (q) return q.id; if (z.length) zeg(o.mis || (SP.zegelnaam[z[0].id] ? `Dat is ${naamZegel(z[0].id)}. Ik zoek iets anders.` : 'Dit teken hoort niet bij deze doos.')); else zeg(o.zoek || 'Richt op het teken.'); } });
+const SCANTIP = ['Houd je telefoon recht boven het teken, zo hoog dat het hele teken in beeld is. Zorg voor licht, zonder schaduw.', 'Lukt het nog niet? Tik onder het beeld op "Camera werkt niet?" en typ de vier cijfers die onder het teken staan.'];
+const zegel = (ids, o) => camera({ tips: { id: 'scan:' + ids[0], t: o.wat ? [o.wat + ' ' + SCANTIP[0], SCANTIP[1]] : SCANTIP, los: true, zwijg: true }, ...o, beeld: (z, zeg) => { const q = z.find(x => ids.includes(x.id)); if (q) return q.id; if (z.length) zeg(o.mis || (SP.zegelnaam[z[0].id] ? `Dat is ${naamZegel(z[0].id)}. Ik zoek iets anders.` : 'Dit teken hoort niet bij deze doos.')); else zeg(o.zoek || 'Richt op het teken.'); } });
 // twee tekens naast elkaar, links en rechts maakt uit
 function paar(z) { for (const a of z) for (const b of z) if (a !== b && (a.hand ? z.indexOf(b) === z.indexOf(a) + 1 : Oog.naast(a, b))) return [a.id, b.id]; return null; }
 async function bewijs(o) { // foto met de kaart in beeld, op de plek zelf
@@ -317,21 +344,43 @@ async function bewijs(o) { // foto met de kaart in beeld, op de plek zelf
   }
 }
 async function fotoHtml(id, klas = '') { try { const b = await fotoHaal(id); if (!b) return ''; const u = URL.createObjectURL(b); setTimeout(() => bijVertrek(() => URL.revokeObjectURL(u)), 400); return `<img class="foto ${klas}" src="${u}" alt="Jullie foto">`; } catch (e) { return ''; } }
-const kijkglas = (o) => new Promise(async ok => { let gezien = false; const k = camera({ ...o, gezien: () => { gezien = true; const b = $('.voet .k:last-child'); if (b) b.disabled = false; }, knoppen: [[o.knop || 'Ik heb het', () => gezien && ok()]] }); const b = $('.voet .k:last-child'); if (b) b.disabled = true; await k; ok(); });
+const GLASTIP = ['Leg het papier plat neer. Houd je telefoon er recht boven, zo hoog dat het teken en de tekening samen in beeld zijn.', 'Zie je nog niets? Tik onder het beeld op "Camera werkt niet?" en typ de vier cijfers onder het teken. Dan komt de tekening vanzelf op je scherm.'];
+const kijkglas = (o) => new Promise(async klaar => { let gezien = false; const tid = 'glas:' + (o.tijd || o.glas.z), ok = () => { klokWeg(tid); klaar(); }; const k = camera({ ...o, tips: { id: tid, zwijg: true, t: GLASTIP, door: 'Lukt het niet? Dan kunnen jullie gewoon door.', doe: ok, ...o.tips }, gezien: () => { gezien = true; const b = $('.voet .k:last-child'); if (b) b.disabled = false; }, knoppen: [[o.knop || 'Ik heb het', () => gezien && ok()]] }); const b = $('.voet .k:last-child'); if (b) b.disabled = true; await k; ok(); });
 function zwartScherm(sec = 45) { return new Promise(ok => { const d = el('<button type="button" class="zwart" aria-label="Zwart scherm. Tik om te stoppen."></button>'); const weg = () => { clearTimeout(t); d.remove(); ok(); }; d.onclick = weg; document.body.append(d); const t = setTimeout(weg, sec * 1000); bijVertrek(() => { clearTimeout(t); d.remove(); }); }); }
 
-// ---------- hints en geheimen
-async function hint(sl, hints, prijs) { // prijs: [per niveau een functie of tekst]
-  const n = S.hints[sl] || 0;
-  if (n < hints.length) { S.hints[sl] = n + 1; bewaar(); if (prijs && prijs[n]) prijs[n](); bewaar(); }
-  const m = S.hints[sl];
-  return toon({ kop: SP.naam, titel: 'Hulp', html: hints.slice(0, m).map((t, i) => `<p class="${i === m - 1 ? 'gr' : ''}">${esc(t)}</p>`).join('') + (m < hints.length ? `<p class="kl">Nog ${hints.length - m} ${hints.length - m === 1 ? 'aanwijzing' : 'aanwijzingen'}. ${esc(SP.hintprijs || '')}</p>` : ''), knop: 'Terug' });
+// ---------- verborgen woorden op de bladen uit de doos
+const bladOpen = b => b.w.filter(w => !S.geheim.includes(w[0]));
+const bladTips = b => { const o = bladOpen(b), twee = o.length > 1, t = n => o.map((w, i) => (twee ? `${['Eerste', 'Tweede'][i]} woord: ` : '') + w[n]).join('\n'); return { id: 'blad:' + b.naam, t: [() => t(1), () => t(2)], door: 'Lukt het niet? Speel gerust door. Dit blad blijft bij Verborgen woorden staan, en aan het eind van het spel hoor je het antwoord.' }; };
+const bladBezig = () => (SP.bladen || []).filter(b => S.klok && S.klok['blad:' + b.naam]);
+const nieuweTips = () => bladBezig().filter(b => bladOpen(b).length && tipN('blad:' + b.naam) > ((S.gezien || {})['blad:' + b.naam] || 0)).length;
+const geheimKnop = () => [nieuweTips() ? 'Verborgen woorden: nieuwe tip' : `Verborgen woorden: ${S.geheim.length} van ${SP.geheimen.length}`, geheimen, 'w'];
+function geheimen() {
+  const L = bladBezig(), a = scherm({
+    kop: SP.naam, titel: 'Verborgen woorden', terug: naarKaart(),
+    html: `<p>In de doos zijn ${SP.geheimen.length} woorden verstopt. Jullie vonden er ${S.geheim.length || 'nog geen'}.</p><p class="kl">Ze zijn extra: je kunt het spel ook zonder uitspelen en winnen. Vertrouw je een blad niet? Scan het teken dat erop staat. Vanaf dan loopt de tijd.</p>${L.length ? `<ul class="lijst">${L.map((b, i) => `<li><button type="button" data-b="${i}"><span><b>${esc(b.naam)}</b><small data-s></small></span><em>${bladOpen(b).length ? '' : '✓'}</em></button></li>`).join('')}</ul>` : ''}`,
+    knoppen: [['Onderzoek een blad', onderzoek], ['Wij hebben een woord', () => geheimInvoer(), 'w']]
+  });
+  const tik = () => a.querySelectorAll('[data-b]').forEach(k => { const b = L[+k.dataset.b], n = tipN('blad:' + b.naam); k.querySelector('[data-s]').textContent = !bladOpen(b).length ? 'Gevonden' : n === 2 ? 'Beide tips staan klaar' : n ? `Eén tip staat klaar. De volgende over ${tipOver('blad:' + b.naam)}` : `Eerst zelf zoeken. Tip over ${tipOver('blad:' + b.naam)}`; });
+  if (L.length) { tik(); const t = setInterval(tik, 500); bijVertrek(() => clearInterval(t)); }
+  a.querySelectorAll('[data-b]').forEach(k => k.onclick = () => blad(L[+k.dataset.b]));
 }
-async function geheimInvoer() {
+async function onderzoek() {
+  const id = await camera({ titel: 'Onderzoek een blad', html: '<p>Kies een blad uit de doos, of de omslag, en richt op het teken.</p>', knoppen: [['Terug', () => geheimen(), 'w']], beeld: (z, zeg) => { const q = z.find(x => SP.bladen.some(b => b.z.includes(x.id))); if (q) return q.id; if (z.length) zeg(SP.zegelnaam[z[0].id] ? `Op ${naamZegel(z[0].id)} is geen woord verstopt.` : 'Dit teken hoort niet bij deze doos.'); else zeg('Richt op het teken.'); } });
+  blad(SP.bladen.find(b => b.z.includes(id)));
+}
+function blad(b) {
+  const n = bladOpen(b).length, ster = SP.glas.ster && b.z.includes(SP.glas.ster.z); cameraUit();
+  return scherm({
+    kop: SP.naam, titel: b.naam, terug: naarKaart(), tips: n ? bladTips(b) : null,
+    html: n ? `<p class="gr">${n > 1 ? 'Hier zitten twee woorden verstopt.' : 'Hier zit een woord verstopt.'}</p><p class="kl">Verder spelen mag altijd. De tijd loopt dan gewoon door.</p>` : '<p class="gr">Dit blad heeft geen geheimen meer voor jullie.</p>',
+    knoppen: [...(n && ster ? [['Kijk door je telefoon', async () => { await kijkglas({ titel: 'De sterrenkaart', html: '<p>Kijk rustig de hele kaart rond.</p>', glas: SP.glas.ster, zoek: 'Richt op het teken onder de kaart, met de sterren in beeld.', zegt: 'Zie je iets vreemds?', knop: 'Terug', tips: { t: null } }); blad(b); }, 'w']] : []), ...(n ? [['Wij hebben een woord', () => geheimInvoer(b)]] : []), ['Verder spelen', () => kaart(), 'w']]
+  });
+}
+async function geheimInvoer(b) {
   let raak = null;
-  await vraag({ kop: SP.naam, titel: 'Iets gevonden?', html: `<p>In de doos zijn ${SP.geheimen.length} woorden verstopt. Jullie vonden er ${S.geheim.length}.</p>`, knop: 'Klopt dit?', extra: [['Terug naar de kaart', () => kaart(), 'w']], keur: u => { const w = schoon(u.w); raak = SP.geheimen.find(g => g[0] === w); return !w ? 'Typ het woord dat je vond.' : !raak ? 'Nee. Kijk nog eens goed.' : S.geheim.includes(w) ? 'Dat woord hadden jullie al.' : ''; } }, [['w', 'Het verborgen woord', { gz: true, max: 20 }]]);
+  await vraag({ kop: SP.naam, titel: 'Iets gevonden?', html: `<p>Typ het woord dat verstopt zat.</p>`, knop: 'Klopt dit?', tips: b ? bladTips(b) : null, extra: [['Terug', () => b ? blad(b) : geheimen(), 'w']], keur: u => { const v = schoon(u.w); raak = SP.geheimen.find(g => v === g[0] || v === schoon(g[3])); const w = raak && raak[0]; return !v ? 'Typ het woord dat je vond.' : !raak ? 'Nee. Kijk nog eens goed.' : S.geheim.includes(w) ? 'Dat woord hadden jullie al.' : ''; } }, [['w', 'Het verborgen woord', { gz: true, max: 20 }]]);
   S.geheim.push(raak[0]); if (SP.regels.geheim) SP.regels.geheim(raak[0]); bewaar();
-  await toon({ kop: SP.naam, titel: raak[0], donker: true, html: `<p class="gr">${esc(raak[1])}.</p><p>${esc(raak[2])}</p>` }); kaart();
+  await toon({ kop: SP.naam, titel: raak[3], donker: true, html: `<p class="gr">${esc(raak[1])}.</p><p>${esc(raak[2])}</p>` }); kaart();
 }
 
 // ---------- kaart: het beginscherm tijdens het spel
@@ -357,29 +406,30 @@ async function speelPlek(p) {
   s.klaar = true; bewaar(); if (SP.regels.naPlek && await SP.regels.naPlek(p, s) === 'uit') return; kaart();
 }
 function meer() {
-  scherm({ kop: SP.naam, titel: 'Meer', terug: naarKaart(), html: `<p>Spelcode voor andere telefoons: <b style="letter-spacing:.12em">${S.code}</b></p><p class="kl">Scan met een tweede telefoon dezelfde qr-code, kies "Ik kijk mee" en typ deze code. Elke telefoon ziet iets anders.</p><p class="kl">${esc(INH.privacy)}</p>`, knoppen: [['Ik heb een geheim gevonden', geheimInvoer], ['Spelregels in het kort', async () => { await toon({ kop: SP.naam, titel: 'In het kort', html: SP.kort.map(t => `<p>${esc(t)}</p>`).join(''), knop: 'Terug' }); kaart(); }, 'w'], ['Stoppen en alles wissen', async () => { if (await kies({ kop: SP.naam, titel: 'Alles wissen?', html: '<p>Foto\'s, antwoorden en de stand verdwijnen van deze telefoon. Dat kan niet terug.</p>' }, ['Nee, terug naar het spel', 'Ja, wis alles']) === 1) { const id = S.spel; S = null; await wisSpel(id); start(id); } else kaart(); }, 'w']] });
+  scherm({ kop: SP.naam, titel: 'Meer', terug: naarKaart(), html: `<p>Spelcode voor andere telefoons: <b style="letter-spacing:.12em">${S.code}</b></p><p class="kl">Scan met een tweede telefoon dezelfde qr-code, kies "Ik kijk mee" en typ deze code. Elke telefoon ziet iets anders.</p><p class="kl">${esc(INH.privacy)}</p>`, knoppen: [...(SP.geheimen.length ? [['Verborgen woorden', geheimen]] : []), ['Spelregels in het kort', async () => { await toon({ kop: SP.naam, titel: 'In het kort', html: SP.kort.map(t => `<p>${esc(t)}</p>`).join(''), knop: 'Terug' }); kaart(); }, 'w'], ['Stoppen en alles wissen', async () => { if (await kies({ kop: SP.naam, titel: 'Alles wissen?', html: '<p>Foto\'s, antwoorden en de stand verdwijnen van deze telefoon. Dat kan niet terug.</p>' }, ['Nee, terug naar het spel', 'Ja, wis alles']) === 1) { const id = S.spel; S = null; await wisSpel(id); start(id); } else kaart(); }, 'w']] });
 }
 
 // ---------- begin van een spel
 function kleuren(sp) { const r = document.documentElement.style; ['--acc', '--licht', '--hoofd', '--tegen', '--extra'].forEach((n, i) => r.setProperty(n, sp.kleur[i])); document.querySelector('meta[name=theme-color]')?.remove(); document.head.append(el(`<meta name="theme-color" content="${sp.kleur[0]}">`)); }
 async function start(id) {
   SP = INH.spel[id]; SP.id = id; SP.regels = REGELS[id]; kleuren(SP); document.title = SP.naam; const oud = laad(id);
-  const kn = [['Begin een nieuw spel', nieuw], ['Ik kijk mee met een ander', () => meekijk(id), 'w']]; if (oud) kn.unshift([oud.uit ? 'Terug naar de uitslag' : `Verder spelen als ${oud.team}`, () => { S = oud; kaart(); }]);
+  const kn = [['Begin een nieuw spel', nieuw], ['Ik kijk mee met een ander', () => meekijk(id), 'w']]; if (oud) kn.unshift([oud.uit ? 'Terug naar de uitslag' : `Verder spelen als ${oud.team}`, () => { S = oud; if (S.gestart || S.uit) kaart(); else inleiding(); }]);
   scherm({ kop: 'Arnhem', titel: SP.naam, donker: true, html: `<p class="gr">${esc(SP.zin)}</p><img class="held" src="img/${id}.webp" width="1080" height="1350" alt=""><p class="kl">${esc(SP.maat)}</p>${/iPhone|iPad/.test(navigator.userAgent) ? "<details><summary>iPhone: maar één keer toestemming geven</summary><p class=\"kl\">Tik in Safari op het teken links in de adresbalk en kies Website-instellingen. Zet Camera en Locatie op Sta toe. Dan vraagt je telefoon het niet steeds opnieuw.</p></details>" : ""}<p class="kl" data-net ${Bewaard[id] ? "" : "hidden"}>Dit spel staat op je telefoon. Het werkt nu ook zonder bereik.</p>`, knoppen: kn });
   async function nieuw() {
     await toon({ kop: SP.naam, titel: 'Wat deze pagina doet', html: `<p>Je hebt de doos nodig. Zonder doos doet je telefoon niets, en zonder telefoon de doos ook niet.</p><p>De pagina gebruikt je <b>locatie</b> om te zien of jullie op de plek staan, en je <b>camera</b> voor de tekens en jullie foto's.</p><p>${esc(INH.privacy)}</p><p class="kl">Neem een volle accu mee, en blijf op de stoep als je op je scherm kijkt.</p>` });
     const u = await vraag({ kop: SP.naam, titel: 'Wie zijn jullie?', keur: v => v.team ? '' : 'Geef jullie team een naam.' }, [['team', 'Naam van het team', { max: 24 }], ['namen', 'Jullie voornamen, voor het aandenken', { max: 60, hulp: 'Mag leeg blijven.' }]]);
     const mak = await kies({ kop: SP.naam, titel: 'Hoe spelen jullie?', html: `<p class="kl">${esc(SP.makuitleg)}</p>` }, ['Gewoon', 'Met kinderen, iets milder']);
     wisSpel(id); const r = crypto.getRandomValues(new Uint8Array(4)), abc = 'ABCDEFGHJKLMNPRSTUVWXYZ';
-    S = { spel: id, team: u.team, namen: u.namen, mak: mak === 1, code: [...r].map(x => abc[x % abc.length]).join(''), begin: Date.now(), plek: {}, fotos: [], geheim: [], hints: {}, dag: [], x: {} };
+    S = { spel: id, team: u.team, namen: u.namen, mak: mak === 1, code: [...r].map(x => abc[x % abc.length]).join(''), begin: Date.now(), plek: {}, fotos: [], geheim: [], dag: [], x: {} };
     if (/^proefstand$/i.test(u.team.replace(/\W/g, '')) || hash(schoon(u.team)) === INH.proef) S.proef = true;
-    SP.regels.begin(); gpsAan(); await SP.regels.intro(); S.gestart = true; bewaar(); try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { } kaart();
+    SP.regels.begin(); inleiding();
   }
+  async function inleiding() { gpsAan(); await SP.regels.intro(); S.gestart = true; bewaar(); try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { } kaart(); }
 }
 async function meekijk(id) { // tweede telefoon: eigen fluistering per plek
   const u = await vraag({ kop: SP.naam, titel: 'Meekijken', html: '<p>De spelcode staat op de eerste telefoon, onder Meer.</p>', keur: v => /^[A-Z]{4}$/.test(schoon(v.code)) ? '' : 'De code heeft vier letters.' }, [['code', 'Spelcode', { gz: true, max: 6 }]]);
   const nr = 2 + await kies({ kop: SP.naam, titel: 'Welke telefoon ben jij?', html: '<p class="kl">Kies elk een ander nummer. Dan ziet niemand hetzelfde.</p>' }, ['Telefoon 2', 'Telefoon 3', 'Telefoon 4', 'Telefoon 5']);
-  S = { spel: id, code: schoon(u.code), mee: nr, plek: {}, x: {}, hints: {}, geheim: [], fotos: [], dag: [], team: '' }; gpsAan();
+  S = { spel: id, code: schoon(u.code), mee: nr, plek: {}, x: {}, geheim: [], fotos: [], dag: [], team: '' }; gpsAan();
   const lijst = () => { const a = scherm({ kop: SP.naam, titel: `Telefoon ${nr}`, terug: ['Stoppen', () => { S = null; start(id); }], html: `<p>Kies de plek waar jullie nu zijn. Lees alleen voor jezelf.</p><ul class="lijst">${SP.plekken.map((p, i) => `<li><button type="button" data-i="${i}"><span><b>${esc(p.naam)}</b></span><em></em></button></li>`).join('')}</ul>` }); a.querySelectorAll('[data-i]').forEach(b => b.onclick = async () => { const p = SP.plekken[+b.dataset.i]; const nood = p.nood; S.gestart = false; await meeSlot({ ...p, nood }); await vasthouden({ kop: `Telefoon ${nr}`, titel: p.naam, terug: ['Lijst', lijst], html: '<p>Alleen voor jou. Laat niemand meekijken.</p>', knop: 'Terug naar de lijst' }, 'Houd je vinger hier', `${esc(SP.regels.fluister(p, nr))}`); lijst(); }); };
   const meeSlot = p => { const k = kaart; return gpsSlot(p); };
   lijst();

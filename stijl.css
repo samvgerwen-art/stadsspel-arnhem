@@ -101,3 +101,16 @@ details[open]{padding-bottom:8px}
 @media(prefers-reduced-motion:reduce){.schuim i{animation:none;bottom:20%}}
 canvas.col{width:100%;border:1.5px solid var(--ink)}
 .even{position:fixed;left:16px;right:16px;bottom:calc(24px + env(safe-area-inset-bottom));z-index:8;margin:0 auto;max-width:420px;padding:14px 18px;border-radius:10px;background:#000c;color:#fff;font-weight:600;text-align:center}
+
+.tips{display:grid;gap:10px}
+.tl{display:grid;gap:10px}
+.tl[hidden]{display:none}
+.tip{background:var(--licht);color:var(--acc);border:1.5px solid currentColor;border-radius:6px;padding:12px 14px;animation:tip .5s ease-out}
+.tip h3{margin-bottom:3px}
+.tip p+p{margin-top:8px}
+details.tip{padding:0 14px}
+details.tip[open]{padding-bottom:12px}
+.door{font:italic 400 1.22rem/1.28 "IM Fell Double Pica",serif}
+body.donker .tip{border-color:var(--tegen)}
+@keyframes tip{from{opacity:0;transform:translateY(8px)}}
+@media(prefers-reduced-motion:reduce){.tip{animation:none}}

@@ -1,0 +1,9 @@
+{
+  // Zet de site en het register samen online bij Cloudflare. De database maakt Cloudflare zelf aan.
+  "name": "stadsspel-arnhem",
+  "main": "register/worker.js",
+  "compatibility_date": "2026-12-17",
+  "assets": { "directory": "./", "binding": "ASSETS", "run_worker_first": ["/api/*", "/beheer"] },
+  "d1_databases": [{ "binding": "DB" }],
+  "observability": { "enabled": false }
+}

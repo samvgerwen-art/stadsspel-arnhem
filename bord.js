@@ -9,21 +9,30 @@ const SPEELDAG = 12 * 36e5; // valt een telefoon uit, dan mag dezelfde set op de
 const codeSchoon = c => String(c).toUpperCase().replace(/[^A-Z]/g, '');
 async function codeAfdruk(id, c) { const E = new TextEncoder(), k = await crypto.subtle.importKey('raw', E.encode(c), 'PBKDF2', false, ['deriveBits']); return [...new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: E.encode('stadsspel:' + id), iterations: 300000 }, k, 48))].map(x => x.toString(16).padStart(2, '0')).join(''); }
 const opLees = () => { try { return JSON.parse(localStorage.getItem('stad.op')) || {}; } catch (e) { return {}; } };
+// Staat de site bij het register, dan beslist dat of een code nog open is. Het krijgt alleen de code, het spel en een willekeurig getal.
+const eigenSleutel = () => { let s; try { s = JSON.parse(localStorage.getItem('stad.sleutel')); } catch (e) { } if (!s || !/^[0-9a-f]{32}$/.test(s.k) || Date.now() - s.t > HOUD) { s = { k: [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, '0')).join(''), t: Date.now() }; try { localStorage.setItem('stad.sleutel', JSON.stringify(s)); } catch (e) { } } return s.k; };
+const REGFOUT = { onbekend: () => 'Deze code ken ik niet. Kijk nog eens goed naar elke letter.', gebruikt: () => 'Deze code is al gebruikt. Voor een nieuw spel is een nieuwe code nodig.', dicht: () => 'Deze code werkt niet meer. Vraag het na waar je hebt geboekt.', anderspel: u => `Deze code hoort bij ${(INH.spel[u.spel] || { naam: 'een ander spel' }).naam}.` };
+async function codeRegister(id, c) { // null als hier geen register is, zoals op de testsite
+  let r, u; try { r = await fetch('api/open', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: c, spel: id, sleutel: eigenSleutel() }), signal: AbortSignal.timeout ? AbortSignal.timeout(12000) : undefined }); } catch (e) { return { fout: 'Je hebt nu even bereik nodig. Probeer het zo nog eens.' }; }
+  try { u = await r.json(); } catch (e) { } if (!u || !u.register) return null;
+  return u.ok ? { reg: true, proef: !!u.proef } : { fout: (REGFOUT[u.fout] || (() => 'Het register antwoordt nu niet. Probeer het zo nog eens.'))(u) };
+}
 async function codeKeur(id, c) { // {fout} of {afdruk, proef}
-  c = codeSchoon(c); if (c.length !== 10) return { fout: 'De code heeft tien letters. Kijk in het vak op de brief.' };
+  c = codeSchoon(c); if (c.length !== 10) return { fout: 'De code heeft tien letters.' };
+  const g = await codeRegister(id, c); if (g) return g;
   let L; try { L = await codesHaal(); } catch (e) { return { fout: 'Je hebt nu even bereik nodig. Probeer het zo nog eens.' }; }
   const a = await codeAfdruk(id, c); if (L.proef.includes(a)) return { afdruk: a, proef: true };
   let raak = false; for (let i = 0; i < L[id].length; i += 12) if (L[id].substr(i, 12) === a) raak = true;
   if (!raak) { for (const q of SPELLEN) if (q !== id) { const b = await codeAfdruk(q, c); for (let i = 0; i < L[q].length; i += 12) if (L[q].substr(i, 12) === b) return { fout: `Deze code hoort bij ${INH.spel[q].naam}.` }; } return { fout: 'Deze code ken ik niet. Kijk nog eens goed naar elke letter.' }; }
   const t = opLees()[a]; return t && Date.now() - t > SPEELDAG ? { fout: 'Deze navulset is al gespeeld. Voor een nieuw spel is een nieuwe navulset nodig.' } : { afdruk: a };
 }
-function codeOp(k) { if (k.proef) return; const o = opLees(); if (!o[k.afdruk]) o[k.afdruk] = Date.now(); try { localStorage.setItem('stad.op', JSON.stringify(o)); } catch (e) { } }
+function codeOp(k) { if (k.proef || k.reg) return; const o = opLees(); if (!o[k.afdruk]) o[k.afdruk] = Date.now(); try { localStorage.setItem('stad.op', JSON.stringify(o)); } catch (e) { } }
 async function codeVraag(id, wat = '') {
   let k = null;
-  await vraag({ kop: SP.naam, titel: 'Open jullie navulset', html: '<p>In de verzegelde envelop zit een brief. In het vak naast het teken staat een code van tien letters. Die is van jullie, en werkt voor één spel.</p>', knop: 'Open het spel', extra: [['Ik heb geen code', () => geenCode(id), 'w']], keur: async u => { k = await codeKeur(id, u.code); return k.fout || ''; } }, [['code', 'De code', { gz: true, max: 14, wat: wat ? wat.slice(0, 5) + ' ' + wat.slice(5) : '' }]]);
+  await vraag({ kop: SP.naam, titel: 'Typ jullie code', html: '<p>De code heeft tien letters. Hij staat in het bericht dat je na het betalen kreeg, of in het vak op de brief in de envelop. Hij werkt één keer.</p>', knop: 'Open het spel', extra: [['Ik heb geen code', () => geenCode(id), 'w']], keur: async u => { k = await codeKeur(id, u.code); return k.fout || ''; } }, [['code', 'De code', { gz: true, max: 14, wat: wat ? wat.slice(0, 5) + ' ' + wat.slice(5) : '' }]]);
   return k;
 }
-async function geenCode(id) { await toon({ kop: SP.naam, titel: 'Geen code?', html: '<p>De koffer is herbruikbaar, de navulset niet. Elke groep krijgt een eigen, dichte envelop. Is de code al zwart gemaakt, dan speelde iemand anders al met deze set.</p><p>Vraag een nieuwe navulset waar je de koffer hebt opgehaald.</p>', knop: 'Terug' }); start(id); }
+async function geenCode(id) { await toon({ kop: SP.naam, titel: 'Geen code?', html: '<p>Elke groep die betaalt, krijgt een eigen code. Kijk in het bericht dat je na het betalen kreeg, of in het vak op de brief.</p><p>Is het vak al zwart, dan speelde iemand anders met deze set. Vraag een nieuwe waar je hebt geboekt.</p>', knop: 'Terug' }); start(id); }
 // de brief telt pas als het vak met de code zwart is. Maten in zijden van het teken: het vak staat er rechts naast.
 const VAK = [1.42, .05, 2.33, 1.12];
 const brief = o => camera({

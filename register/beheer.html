@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Codes beheren</title>
+<style>
+:root{color-scheme:light dark;--v:#f5f6fb;--k:#fff;--i:#15172b;--z:#5b5f7a;--l:#d5d8e8;--a:#26307a;--at:#fff;--g:#1d6b3f;--r:#a1261f}
+@media(prefers-color-scheme:dark){:root{--v:#11131f;--k:#1b1e30;--i:#eef0fb;--z:#a9aecb;--l:#343954;--a:#b9c3ff;--at:#12152a;--g:#7fd8a3;--r:#ff9d94}}
+*{box-sizing:border-box}body{margin:0;background:var(--v);color:var(--i);font:17px/1.5 system-ui,sans-serif;padding:max(24px,env(safe-area-inset-top)) 20px 80px}main{max-width:620px;margin:auto}
+h1{font-size:30px;line-height:1.15;margin:0 0 6px}h2{font-size:20px;margin:40px 0 10px}p{margin:0 0 14px}.z{color:var(--z);font-size:15px}
+label{display:block;font-weight:600;margin:14px 0 6px}input,select{width:100%;font:inherit;color:inherit;background:var(--k);border:1px solid var(--l);border-radius:10px;padding:12px;min-height:48px}
+button{font:inherit;font-weight:600;border:0;border-radius:10px;padding:12px 18px;min-height:48px;background:var(--a);color:var(--at);cursor:pointer}button.w{background:none;color:var(--a);border:1px solid var(--l)}button:disabled{opacity:.5}
+:focus-visible{outline:3px solid var(--a);outline-offset:2px}.r{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}.r>*{flex:1 1 150px}
+ul{list-style:none;margin:0;padding:0}li{display:flex;gap:14px;align-items:center;border-bottom:1px solid var(--l);padding:12px 0}li>div{flex:1;min-width:0}li button{min-height:44px;padding:8px 14px}
+code{font:700 21px/1.3 ui-monospace,Menlo,monospace;letter-spacing:.04em;white-space:nowrap}li small{display:block;color:var(--z);font-size:15px}.op code{text-decoration:line-through;color:var(--z);font-weight:400}.g{color:var(--g)}.f{color:var(--r);font-weight:600}
+#nieuw:not(:empty){background:var(--k);border:1px solid var(--l);border-radius:14px;padding:18px;margin-top:22px}#nieuw code{font-size:26px;display:block}[hidden]{display:none!important}
+</style></head><body><main>
+<form id="in"><h1>Codes beheren</h1><p class="z">Alleen voor jou. Vul je beheersleutel in.</p><input type="text" name="u" autocomplete="username" value="beheer" hidden><label for="s">Beheersleutel</label><input id="s" type="password" autocomplete="current-password" required><p class="f" id="f" role="alert"></p><div class="r"><button>Open</button></div></form>
+<section id="b" hidden><h1>Nieuwe code</h1><p class="z">Maak een code als er is betaald. Zet het volgnummer bij de betaling in je administratie. Hier komt geen naam in.</p>
+<form id="m"><label for="sp">Spel</label><select id="sp"></select><label for="n">Aantal teams</label><input id="n" type="number" inputmode="numeric" min="1" max="20" value="1" required><label for="so">Waarvoor</label><select id="so"><option value="klant">Betalende klant, werkt één keer</option><option value="proef">Eigen proef, werkt 14 dagen</option></select><div class="r"><button>Maak code</button></div></form>
+<p class="f" id="f2" role="alert"></p><div id="nieuw" aria-live="polite"></div><h2>Alle codes</h2><p class="z" id="t"></p><ul id="l"></ul></section>
+</main><script>
+'use strict';
+const $=i=>document.getElementById(i),N={leugenaar:'De Derde Leugenaar',naamdieven:'De Naamdieven',woordenboek:'Het Verboden Woordenboek',wachtte:'De stad die wachtte',gilde:'Het Stille Gilde'},K={leugenaar:'L',naamdieven:'N',woordenboek:'W',wachtte:'S',gilde:'G'};
+let sleutel='';for(const k in N)$('sp').add(new Option(N[k],k));
+const toon=c=>c.slice(0,5)+' '+c.slice(5),nr=r=>K[r.spel]+'-'+String(r.nr).padStart(3,'0'),dag=t=>new Date(t).toLocaleString('nl-NL',{day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit'});
+const M={verkeerd:'Deze sleutel klopt niet.','geen-sleutel':'Er is nog geen beheersleutel ingesteld. Voeg bij Cloudflare een geheim toe met de naam BEHEER, van minstens twintig tekens.',invoer:'Kies een aantal van 1 tot en met 20.','niet-open':'Deze code was al gebruikt of dicht.',storing:'Het register antwoordt niet. Probeer het zo nog eens.'};
+async function vraag(o){let r;try{r=await fetch('/api/beheer',{method:o?'POST':'GET',headers:{authorization:'Bearer '+sleutel,...(o?{'content-type':'application/json'}:{})},body:o?JSON.stringify(o):undefined});r=await r.json()}catch(e){throw new Error('Geen verbinding. Probeer het zo nog eens.')}if(r.fout)throw new Error(M[r.fout]||'Dat lukte niet.');return r}
+const el=(t,k,x)=>{const e=document.createElement(t);if(k)e.className=k;if(x!==undefined)e.textContent=x;return e};
+const bericht=r=>r.map(c=>toon(c.code)).join('\n');
+function deel(tekst){const d=el('div','r'),k=el('button','','Kopieer');k.type='button';k.onclick=async()=>{await navigator.clipboard.writeText(tekst);k.textContent='Gekopieerd'};d.append(k);if(navigator.share){const s=el('button','w','Stuur door');s.type='button';s.onclick=()=>navigator.share({text:tekst}).catch(()=>{});d.append(s)}return d}
+function vul(r){const t=r.totaal.map(x=>N[x.spel]+': '+x.gemaakt+' gemaakt, '+x.gebruikt+' gebruikt').join('. ');$('t').textContent=t?t+'.':'Er zijn nog geen codes.';$('l').replaceChildren(...r.lijst.map(c=>{const li=el('li',c.gebruikt||c.dicht?'op':''),d=el('div');d.append(el('code','',toon(c.code)));const af=c.soort==='proef'&&Date.now()-c.gemaakt>r.proefdagen*864e5;
+ d.append(el('small','',nr(c)+', '+N[c.spel]+(c.soort==='proef'?', eigen proef':'')));d.append(el('small',!c.gebruikt&&!c.dicht&&!af?'g':'',c.dicht?'Door jou gesloten op '+dag(c.dicht):c.gebruikt?'Gebruikt op '+dag(c.gebruikt)+', blijft dicht':af?'Verlopen':'Open, gemaakt op '+dag(c.gemaakt)));li.append(d);
+ if(!c.gebruikt&&!c.dicht&&!af){const k=el('button','w','Sluit');let zeker=false;k.onclick=async()=>{if(!zeker){zeker=true;k.textContent='Zeker?';setTimeout(()=>{zeker=false;k.textContent='Sluit'},4000);return}try{vul(await vraag({doe:'sluit',code:c.code}))}catch(e){$('f2').textContent=e.message}};li.append(k)}return li}))}
+$('in').onsubmit=async e=>{e.preventDefault();sleutel=$('s').value.trim();$('f').textContent='';try{const r=await vraag();$('in').hidden=true;$('b').hidden=false;vul(r)}catch(x){$('f').textContent=x.message}};
+$('m').onsubmit=async e=>{e.preventDefault();const k=e.submitter;k.disabled=true;$('f2').textContent='';try{const spel=$('sp').value,r=await vraag({doe:'maak',spel,aantal:+$('n').value,soort:$('so').value});const n=$('nieuw');n.replaceChildren(el('p','z',N[spel]+(r.nieuw.length>1?', één code per team':'')),...r.nieuw.map(c=>{const d=el('p');d.append(el('code','',toon(c.code)),el('small','z',nr({...c,spel})));return d}),deel(bericht(r.nieuw)));vul(r)}catch(x){$('f2').textContent=x.message}k.disabled=false};
+</script></body></html>

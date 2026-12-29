@@ -1,0 +1,16 @@
+# Dit gaat niet mee naar de openbare site
+.git
+.git/**
+.github
+.wrangler
+.wrangler/**
+.nojekyll
+.assetsignore
+.gitignore
+.dev.vars
+node_modules
+register
+register/**
+wrangler.jsonc
+README.md
+codes.json

@@ -1,5 +1,5 @@
 // Stadsspel Arnhem: de gedeelde motor.
-// Alles blijft op deze telefoon. Er is geen server, geen teller en geen account.
+// Alles blijft op deze telefoon. Alleen de code van de navulset gaat naar het register (bord.js). Geen teller, geen account.
 'use strict';
 const $ = s => document.querySelector(s);
 const el = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
@@ -424,7 +424,7 @@ async function start(id, code = '') {
   const kn = [['Begin een nieuw spel', nieuw], ['Ik kijk mee met een ander', () => meekijk(id), 'w']]; if (oud) kn.unshift([oud.uit ? 'Terug naar de uitslag' : `Verder spelen als ${oud.team}`, () => { S = oud; if (S.gestart || S.uit) kaart(); else inleiding(); }]);
   scherm({ kop: 'Arnhem', titel: SP.naam, donker: true, html: `<p class="gr">${esc(SP.zin)}</p><img class="held" src="img/${id}.webp" width="1080" height="1350" alt=""><p class="kl">${esc(SP.maat)}</p>${/iPhone|iPad/.test(navigator.userAgent) ? "<details><summary>iPhone: maar één keer toestemming geven</summary><p class=\"kl\">Tik in Safari op het teken links in de adresbalk en kies Website-instellingen. Zet Camera en Locatie op Sta toe. Dan vraagt je telefoon het niet steeds opnieuw.</p></details>" : ""}<p class="kl" data-net ${Bewaard[id] ? "" : "hidden"}>Dit spel staat op je telefoon. Het werkt nu ook zonder bereik.</p>`, knoppen: kn });
   async function nieuw() {
-    await toon({ kop: SP.naam, titel: 'Wat deze pagina doet', html: `<p>Je hebt de koffer en een dichte navulset nodig. Zonder koffer doet je telefoon niets, en zonder telefoon de koffer ook niet.</p><p>De pagina gebruikt je <b>locatie</b> om te zien of jullie op de plek staan, en je <b>camera</b> voor de tekens en jullie foto's.</p><p>${esc(INH.privacy)}</p><p class="kl">Neem een volle accu mee, en blijf op de stoep als je op je scherm kijkt.</p>` });
+    await toon({ kop: SP.naam, titel: 'Wat deze pagina doet', html: `<p>Je hebt de koffer, een dichte navulset en een code nodig. Zonder koffer doet je telefoon niets, en zonder telefoon de koffer ook niet.</p><p>De pagina gebruikt je <b>locatie</b> om te zien of jullie op de plek staan, en je <b>camera</b> voor de tekens en jullie foto's.</p><p>${esc(INH.privacy)}</p><p class="kl">Neem een volle accu mee, en blijf op de stoep als je op je scherm kijkt.</p>` });
     const set = await codeVraag(id, code); if (!set) return;
     const u = await vraag({ kop: SP.naam, titel: 'Wie zijn jullie?', keur: v => v.team ? '' : 'Geef jullie team een naam.' }, [['team', 'Naam van het team', { max: 24, hulp: id === 'wachtte' ? '' : 'Spelen jullie tegen andere teams? Dan komt deze naam op het scorebord.' }], ['namen', 'Jullie voornamen, voor het aandenken', { max: 60, hulp: 'Mag leeg blijven.' }]]);
     const mak = await kies({ kop: SP.naam, titel: 'Hoe spelen jullie?', html: `<p class="kl">${esc(SP.makuitleg)}</p>` }, ['Gewoon', 'Met kinderen, iets milder']);

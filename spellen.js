@@ -64,7 +64,7 @@ REGELS.leugenaar = {
   },
   slot() {
     const w = S.x.dader, pt = w ? S.x.maan + S.x.dekt.length + S.geheim.length : S.geheim.length;
-    return eind(w ? 'De derde leugenaar' : 'De maan is donker', `<img class="held" src="img/${w ? 'raak' : 'leeg'}.webp" alt=""><p class="gr">${esc(w ? SP.ontknoping[0] : SP.ontknoping[1])}</p>${cijfers([[pt, 'punten'], [S.x.maan, 'manen over'], [klaarN(), 'getuigen bezocht']])}<p>${esc(SP.recept)}</p>`, () => ({ titel: SP.naam, tegels: S.fotos.map(f => { const p = SP.plekken.find(q => f.id.endsWith('/' + q.id)), d = S.dag.find(q => q.p === p.id); return { foto: f.id, kop: `${p.naam}: ${p.wie} ${p.eerlijk ? 'was eerlijk' : 'loog'}`, tekst: d && d.tekst ? `${d.vraag} ${d.tekst}` : `“${p.smoes}”` }; }), slot: w ? `Dader gepakt met ${S.x.maan} manen over. De negende getuige waren wij.` : 'De dader is ontsnapt. Wij waren de negende getuige.' }));
+    return eind(w ? 'De derde leugenaar' : 'De maan is donker', `<img class="held" src="img/${w ? 'raak' : 'leeg'}.webp" width="1080" height="1350" alt=""><p class="gr">${esc(w ? SP.ontknoping[0] : SP.ontknoping[1])}</p>${cijfers([[pt, 'punten'], [S.x.maan, 'manen over'], [klaarN(), 'getuigen bezocht']])}<p>${esc(SP.recept)}</p>`, () => ({ titel: SP.naam, tegels: S.fotos.map(f => { const p = SP.plekken.find(q => f.id.endsWith('/' + q.id)), d = S.dag.find(q => q.p === p.id); return { foto: f.id, kop: `${p.naam}: ${p.wie} ${p.eerlijk ? 'was eerlijk' : 'loog'}`, tekst: d && d.tekst ? `${d.vraag} ${d.tekst}` : `“${p.smoes}”` }; }), slot: w ? `Dader gepakt met ${S.x.maan} manen over. De negende getuige waren wij.` : 'De dader is ontsnapt. Wij waren de negende getuige.' }));
   }
 };
 

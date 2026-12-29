@@ -4,7 +4,7 @@
 @font-face{font-family:Alegreya;font-style:italic;src:url(font/aleg-i.woff2) format("woff2");font-display:swap}
 @font-face{font-family:"Alegreya Sans";src:url(font/sans5.woff2) format("woff2");font-weight:500;font-display:swap}
 @font-face{font-family:"Alegreya Sans";src:url(font/sans8.woff2) format("woff2");font-weight:800;font-display:swap}
-:root{--ink:#111;--pap:#fff;--acc:#4b090c;--licht:#ffe3d2;--grijs:#5b5b5b;color-scheme:only light}
+:root{--ink:#111;--pap:#fff;--acc:#4a0b12;--licht:#ffe6d8;--hoofd:#8c1422;--tegen:#17a398;--extra:#ffd68a;--grijs:#5b5b5b;color-scheme:only light}
 *{box-sizing:border-box;margin:0;padding:0}
 html{-webkit-text-size-adjust:100%;background:var(--pap)}
 body{font:19px/1.42 Alegreya,Georgia,serif;color:var(--ink);background:var(--pap);min-height:100vh;min-height:100dvh;overflow-wrap:break-word}
@@ -28,12 +28,12 @@ a{color:inherit}
 .kl{font:500 1rem/1.38 "Alegreya Sans",sans-serif;color:var(--grijs)}
 .gr{font:400 1.45rem/1.24 "IM Fell Double Pica",serif}
 .cit{font:italic 400 1.75rem/1.18 "IM Fell Double Pica",serif;text-wrap:balance}
-.vol{--pap:var(--acc2,#4b090c);--ink:var(--licht);--grijs:var(--licht)}
+.vol{--pap:var(--acc);--ink:var(--licht);--grijs:var(--licht)}
 body.donker{background:var(--acc);color:var(--licht)}
 body.donker main{background:var(--acc)}
 body.donker .voet{background:var(--acc)}
-body.donker .k{background:var(--licht);color:var(--acc);border-color:var(--licht)}
-body.donker .k.w{background:transparent;color:var(--licht)}
+body.donker .k{background:var(--tegen);color:#111;border-color:var(--tegen)}
+body.donker .k.w{background:transparent;color:var(--licht);border-color:var(--licht)}
 body.donker .kl,body.donker .lijst small{color:inherit;opacity:.85}
 body.donker .lijst li,body.donker .keu button,body.donker .vasthou,body.donker .bord{border-color:var(--licht)}
 h1:focus{outline:none}
@@ -51,7 +51,7 @@ input.gz{text-transform:uppercase;letter-spacing:.06em}
 .lijst .af{opacity:.55}
 .keu{display:grid;gap:9px}
 .keu button{font:400 1.22rem/1.22 "IM Fell Double Pica",serif;text-align:left;padding:13px 15px;min-height:58px;border:2px solid var(--ink);border-radius:4px;background:none;color:inherit;cursor:pointer}
-.keu button[aria-pressed=true]{background:var(--ink);color:var(--pap)}
+.keu button[aria-pressed=true]{background:var(--acc);color:var(--licht);border-color:var(--acc)}
 .cam{position:relative;background:#000;overflow:hidden;border-radius:4px;width:100%;aspect-ratio:3/4;max-height:62vh;max-height:62dvh}
 .cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .cam svg.kad{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
@@ -67,7 +67,7 @@ input.gz{text-transform:uppercase;letter-spacing:.06em}
 .poolp{filter:grayscale(1) contrast(1.05)}
 .maan{display:grid;grid-template-columns:repeat(10,1fr);gap:3px}
 .maan i{aspect-ratio:1;border-radius:50%;border:1.5px solid currentColor}
-.maan i.v{background:currentColor}
+.maan i.v{background:var(--extra)}
 .cijf{display:grid;grid-template-columns:repeat(auto-fit,minmax(86px,1fr));gap:12px}
 .cijf div{border-top:1.5px solid currentColor;padding-top:6px}
 .cijf b{font:400 2rem/1 "IM Fell Double Pica",serif;display:block}
@@ -80,7 +80,16 @@ input.gz{text-transform:uppercase;letter-spacing:.06em}
 .proef{background:#ffd400;color:#111;font:800 .95rem/1.25 "Alegreya Sans",sans-serif;padding:7px 12px;border-radius:4px;text-align:center}
 .vasthou{-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;touch-action:none;min-height:170px;border:2px dashed var(--ink);border-radius:6px;display:grid;place-items:center;text-align:center;padding:16px;cursor:pointer;background:none;color:inherit;font:inherit;width:100%}
 .zwart{position:fixed;inset:0;background:#000;z-index:9;border:0;width:100%;height:100%}
-.held{width:min(78%,330px);margin:0 auto;display:block}
+.held{width:calc(100% + 40px);max-width:none;height:auto;margin:0 -20px;display:block}
+.merk{width:30px;height:30px;flex:none;vertical-align:-9px;margin-right:10px}
+h1,h2,h3{color:var(--acc)}
+body.donker :is(h1,h2,h3){color:inherit}
+main{border-top:6px solid var(--tegen)}
+body.donker main{border-color:var(--tegen)}
+.lijst .mt{justify-content:flex-start}
+.lijst .mt .merk{width:44px;height:44px;margin-right:4px}
+.wet,.cit{color:var(--hoofd)}
+body.donker .cit{color:inherit}
 .draag{display:grid;gap:7px}
 .draag div{display:grid;grid-template-columns:44px 1fr;align-items:center;gap:10px}
 .draag b{font:400 2rem/1 "IM Fell Double Pica",serif;text-align:center}
@@ -91,3 +100,4 @@ details[open]{padding-bottom:8px}
 @keyframes op{to{transform:translateY(-60vh);opacity:.2}}
 @media(prefers-reduced-motion:reduce){.schuim i{animation:none;bottom:20%}}
 canvas.col{width:100%;border:1.5px solid var(--ink)}
+.even{position:fixed;left:16px;right:16px;bottom:calc(24px + env(safe-area-inset-bottom));z-index:8;margin:0 auto;max-width:420px;padding:14px 18px;border-radius:10px;background:#000c;color:#fff;font-weight:600;text-align:center}

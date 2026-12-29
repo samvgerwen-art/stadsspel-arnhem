@@ -50,9 +50,20 @@ async function beeldVan(b) { // foto als tekenbaar beeld, rechtop, ook op oudere
   try { return await createImageBitmap(b, { imageOrientation: 'from-image' }); } catch (e) { }
   const u = URL.createObjectURL(b), i = new Image(); i.src = u; try { await i.decode(); } finally { setTimeout(() => URL.revokeObjectURL(u), 2000); } return i;
 }
-function zwartWit(im, b, h, sx, sy, sw, sh) { // Safari kent het filter op een tekenvel niet: dan per beeldpunt
+// merkteken van het spel, loopt mee met hoe ver jullie zijn (0 tot 1): de maan krimpt, de ramen gaan aan, de ring vult zich
+function merk(id, f = 0) {
+  const [gr, li, ho, te, ex] = INH.spel[id].kleur, svg = t => `<svg class="merk" viewBox="-50 -50 100 100" aria-hidden="true">${t}</svg>`;
+  if (id === 'leugenaar') { const k = Math.max(.06, 1 - f), r = (Math.abs(1 - 2 * k) * 48).toFixed(1); return svg(`<circle r="48" fill="${ho}"/><path fill="${ex}" d="M0 -48A48 48 0 0 0 0 48A${r} 48 0 0 ${k > .5 ? 0 : 1} 0 -48Z"/>${k > .995 ? `<circle r="48" fill="${ex}"/>` : ''}`); }
+  if (id === 'naamdieven') return svg(`<circle r="50" fill="${te}"/><g transform="translate(0 4) scale(.8)"><path fill="${gr}" d="M-32 14C-34 -30 -18 -40 0 -40S34 -30 32 14Z"/><path fill="${li}" d="M-32.400 2H32.400V13H-32.400Z"/><path fill="${gr}" d="M-50 12C-44 24 -20 28 0 28S44 24 50 12C46 16 34 17 32 15H-32C-34 17 -46 16 -50 12Z"/></g>`);
+  if (id === 'woordenboek') return svg(`<path fill="none" stroke="${te}" stroke-width="10" d="M-20 -4V-22A20 20 0 0 1 20 -22V-4"/><rect fill="${te}" x="-34" y="-6" width="68" height="52" rx="7"/><path fill="${gr}" d="M0 7A9 9 0 0 1 5 23.500L8 37H-8L-5 23.500A9 9 0 0 1 0 7Z"/>`);
+  if (id === 'wachtte') return svg(`<rect fill="${gr}" stroke="${ho}" stroke-width="3" x="-34" y="-48" width="68" height="96"/>${[0, 1, 2, 3, 4, 5].map(i => `<rect x="${i % 2 ? 3 : -26}" y="${-42 + (i >> 1) * 30}" width="23" height="24" fill="${5 - i < Math.round(f * 6) ? te : ho}"/>`).join('')}`);
+  return svg([0, 1, 2, 3, 4, 5, 6, 7].map(i => `<circle cx="${(38 * Math.sin(i * Math.PI / 4)).toFixed(1)}" cy="${(-38 * Math.cos(i * Math.PI / 4)).toFixed(1)}" r="10" stroke="${te}" stroke-width="3.500" fill="${i < Math.round(f * 8) ? te : 'none'}"/>`).join(''));
+}
+const verte = () => { try { return SP.plekken.filter(p => S.plek[p.id] && S.plek[p.id].klaar).length / SP.plekken.length; } catch (e) { return 0; } };
+function zwartWit(im, b, h, sx, sy, sw, sh) { // twee kleuren van het spel in plaats van grijs. Safari kent het filter op een tekenvel niet: dan per beeldpunt
   const c = document.createElement('canvas'); c.width = Math.round(b); c.height = Math.round(h); const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(im, sx, sy, sw, sh, 0, 0, c.width, c.height);
-  const d = g.getImageData(0, 0, c.width, c.height), p = d.data; for (let i = 0; i < p.length; i += 4) p[i] = p[i + 1] = p[i + 2] = (p[i] * .2126 + p[i + 1] * .7152 + p[i + 2] * .0722 - 127.5) * 1.08 + 127.5; g.putImageData(d, 0, 0); return c;
+  const d = g.getImageData(0, 0, c.width, c.height), p = d.data, h2 = k => [1, 3, 5].map(i => parseInt(k.substr(i, 2), 16)), a = h2(SP.kleur[0]), z = S.spel === 'wachtte' ? [255, 255, 255] : h2(SP.kleur[1]), T = [0, 1, 2].map(k => Uint8ClampedArray.from({ length: 256 }, (_, i) => { const t = Math.max(0, Math.min(1, ((i - 127.5) * 1.12 + 127.5) / 255)); return a[k] * .8 + (z[k] - a[k] * .8) * t; }));
+  for (let i = 0; i < p.length; i += 4) { const l = Math.round(p[i] * .2126 + p[i + 1] * .7152 + p[i + 2] * .0722); p[i] = T[0][l]; p[i + 1] = T[1][l]; p[i + 2] = T[2][l]; } g.putImageData(d, 0, 0); return c;
 }
 let S = null, SP = null; // stand en spel
 const sleutel = id => 'stad.' + id;
@@ -75,7 +86,7 @@ function scherm({ kop = '', titel = '', html = '', knoppen = [], donker = false,
   leeg(); document.body.className = donker ? 'donker' : '';
   const a = $('#app'); a.replaceChildren();
   if (S && S.proef) a.append(el('<div class="proef">Proefstand. De plaatsbepaling is uit.</div>'));
-  const k = el(`<div class="kop"><span>${esc(kop)}</span></div>`);
+  const k = el(`<div class="kop"><span>${SP && kop ? merk(SP.id, S ? verte() : 0) : ''}${esc(kop)}</span></div>`);
   if (terug) { const b = el(`<button type="button">${esc(terug[0])}</button>`); b.onclick = terug[1]; k.append(b); }
   a.append(k);
   const inh = el(`<div class="inh ${klas}">${titel ? `<h1 tabindex="-1">${esc(titel)}</h1>` : ''}${html}</div>`); a.append(inh);
@@ -143,6 +154,7 @@ function gpsVers() { // sommige telefoons melden niets als je stilstaat: dan vra
   if (!navigator.geolocation || G.fout === 'geweigerd' || Date.now() - G.tijd < 12000 || Date.now() - gpsVraag < 12000) return; gpsVraag = Date.now();
   navigator.geolocation.getCurrentPosition(p => { G.pos = p.coords; G.tijd = Date.now(); G.fout = null; }, () => { }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
 }
+const versePlek = () => new Promise(ok => { const k = setTimeout(ok, 9000), klaar = () => { clearTimeout(k); ok(); }; if (!navigator.geolocation) return klaar(); navigator.geolocation.getCurrentPosition(p => { G.pos = p.coords; G.tijd = Date.now(); G.fout = null; klaar(); }, klaar, { enableHighAccuracy: true, maximumAge: 0, timeout: 8000 }); });
 const totPlek = p => G.pos && Date.now() - G.tijd < 90000 ? afstand(G.pos.latitude, G.pos.longitude, p.lat, p.lon) : null;
 const isEr = p => { if (S && S.proef) return true; const d = totPlek(p); return d !== null && G.pos.accuracy < 120 && d <= p.straal + Math.min(30, G.pos.accuracy); };
 const afstandTekst = d => d === null ? '' : d < 1000 ? `${Math.max(5, Math.round(d / 5) * 5)} m` : `${(d / 1000).toFixed(1).replace('.', ',')} km`;
@@ -296,7 +308,9 @@ async function bewijs(o) { // foto met de kaart in beeld, op de plek zelf
   for (; ;) {
     if (o.plek) gpsAan();
     const f = await camera({ sluiter: 'Maak de foto', fijn: true, ...o });
-    if (o.plek && plekStand(o.plek.id).open !== 'nood' && !isEr(o.plek) && totPlek(o.plek) !== null) { await toon({ kop: SP.naam, titel: 'Te ver weg', html: '<p>De foto telt alleen als jullie nog op de plek staan.</p>', knop: 'Opnieuw' }); continue; }
+    const teVer = () => o.plek && plekStand(o.plek.id).open !== 'nood' && !isEr(o.plek) && totPlek(o.plek) !== null;
+    if (teVer()) { const m = el('<p class="even" role="status">Even kijken waar jullie staan</p>'); document.body.append(m); await versePlek(); m.remove(); } // een telefoon die net wakker is, kent soms alleen de vorige plek
+    if (teVer()) { await toon({ kop: SP.naam, titel: 'Te ver weg', html: '<p>De foto telt alleen als jullie nog op de plek staan.</p>', knop: 'Opnieuw' }); continue; }
     const id = `${S.spel}/${o.id}`; try { await fotoBewaar(id, f.blob); } catch (e) { }
     gpsUit();
     S.fotos = S.fotos.filter(x => x.id !== id); S.fotos.push({ id, plek: o.bij || '', w: f.w, h: f.h, t: Date.now() }); bewaar(); return id;
@@ -347,11 +361,11 @@ function meer() {
 }
 
 // ---------- begin van een spel
-function kleuren(sp) { const r = document.documentElement.style; r.setProperty('--acc', sp.kleur[0]); r.setProperty('--licht', sp.kleur[1]); document.querySelector('meta[name=theme-color]')?.remove(); document.head.append(el(`<meta name="theme-color" content="${sp.kleur[0]}">`)); }
+function kleuren(sp) { const r = document.documentElement.style; ['--acc', '--licht', '--hoofd', '--tegen', '--extra'].forEach((n, i) => r.setProperty(n, sp.kleur[i])); document.querySelector('meta[name=theme-color]')?.remove(); document.head.append(el(`<meta name="theme-color" content="${sp.kleur[0]}">`)); }
 async function start(id) {
   SP = INH.spel[id]; SP.id = id; SP.regels = REGELS[id]; kleuren(SP); document.title = SP.naam; const oud = laad(id);
   const kn = [['Begin een nieuw spel', nieuw], ['Ik kijk mee met een ander', () => meekijk(id), 'w']]; if (oud) kn.unshift([oud.uit ? 'Terug naar de uitslag' : `Verder spelen als ${oud.team}`, () => { S = oud; kaart(); }]);
-  scherm({ kop: 'Arnhem', titel: SP.naam, donker: true, html: `<p class="gr">${esc(SP.zin)}</p><img class="held" src="img/${id}.webp" alt=""><p class="kl">${esc(SP.maat)}</p>${/iPhone|iPad/.test(navigator.userAgent) ? "<details><summary>iPhone: maar één keer toestemming geven</summary><p class=\"kl\">Tik in Safari op het teken links in de adresbalk en kies Website-instellingen. Zet Camera en Locatie op Sta toe. Dan vraagt je telefoon het niet steeds opnieuw.</p></details>" : ""}<p class="kl" data-net ${Bewaard[id] ? "" : "hidden"}>Dit spel staat op je telefoon. Het werkt nu ook zonder bereik.</p>`, knoppen: kn });
+  scherm({ kop: 'Arnhem', titel: SP.naam, donker: true, html: `<p class="gr">${esc(SP.zin)}</p><img class="held" src="img/${id}.webp" width="1080" height="1350" alt=""><p class="kl">${esc(SP.maat)}</p>${/iPhone|iPad/.test(navigator.userAgent) ? "<details><summary>iPhone: maar één keer toestemming geven</summary><p class=\"kl\">Tik in Safari op het teken links in de adresbalk en kies Website-instellingen. Zet Camera en Locatie op Sta toe. Dan vraagt je telefoon het niet steeds opnieuw.</p></details>" : ""}<p class="kl" data-net ${Bewaard[id] ? "" : "hidden"}>Dit spel staat op je telefoon. Het werkt nu ook zonder bereik.</p>`, knoppen: kn });
   async function nieuw() {
     await toon({ kop: SP.naam, titel: 'Wat deze pagina doet', html: `<p>Je hebt de doos nodig. Zonder doos doet je telefoon niets, en zonder telefoon de doos ook niet.</p><p>De pagina gebruikt je <b>locatie</b> om te zien of jullie op de plek staan, en je <b>camera</b> voor de tekens en jullie foto's.</p><p>${esc(INH.privacy)}</p><p class="kl">Neem een volle accu mee, en blijf op de stoep als je op je scherm kijkt.</p>` });
     const u = await vraag({ kop: SP.naam, titel: 'Wie zijn jullie?', keur: v => v.team ? '' : 'Geef jullie team een naam.' }, [['team', 'Naam van het team', { max: 24 }], ['namen', 'Jullie voornamen, voor het aandenken', { max: 60, hulp: 'Mag leeg blijven.' }]]);
@@ -375,15 +389,17 @@ const _kaart = kaart; kaart = function () { if (S && S.mee) { const id = S.spel;
 
 // ---------- collage
 async function collage(o) { // {titel, regel, tegels:[{foto,kop,tekst}], slot, teken?}
-  const W = 2480, H = 3508, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); const [ink, li] = SP.kleur; await document.fonts.ready;
+  const W = 2480, H = 3508, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d'); const [ink, li, ho, te] = SP.kleur; await document.fonts.ready;
   await Promise.all(['400 100px "IM Fell Double Pica"', 'italic 400 100px "IM Fell Double Pica"', '800 40px "Alegreya Sans"', '500 40px "Alegreya Sans"'].map(f => document.fonts.load(f)));
   g.fillStyle = li; g.fillRect(0, 0, W, H); g.fillStyle = ink; g.textBaseline = 'alphabetic';
   const M = 150; const past = (t, f, max, van) => { let n = van; do { g.font = f(n); n -= 4; } while (g.measureText(t).width > max && n > 24); };
   const regels = (t, max) => { const u = []; let r = ''; for (const w of String(t).split(/\s+/)) { if (r && g.measureText(r + ' ' + w).width > max) { u.push(r); r = w; } else r = r ? r + ' ' + w : w; } if (r) u.push(r); return u; };
   past(o.titel, n => `400 ${n}px "IM Fell Double Pica"`, W - 2 * M, 300); const ty = 390; // titel, doorgesneden zoals op de doos
-  for (const [y0, y1, dx] of S.spel === 'wachtte' ? [[0, ty + 110, 0]] : [[0, ty - 72, 10], [ty - 72, ty + 110, -10]]) { g.save(); g.beginPath(); g.rect(0, y0, W, y1 - y0); g.clip(); g.fillText(o.titel, M + dx, ty); g.restore(); }
-  g.font = 'italic 400 76px "IM Fell Double Pica"'; const datum = new Date(S.begin).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' }); g.fillText(`${S.team}, Arnhem, ${datum}`.slice(0, 74), M, 520);
-  if (S.namen) { g.font = '500 54px "Alegreya Sans"'; g.fillText(regels(S.namen, W - 2 * M)[0], M, 600); }
+  for (const [y0, y1, dx, kl] of S.spel === 'wachtte' ? [[0, ty + 110, 0, ink]] : [[0, ty - 72, 10, ink], [ty - 72, ty + 110, -10, ho]]) { g.save(); g.beginPath(); g.rect(0, y0, W, y1 - y0); g.clip(); g.fillStyle = kl; g.fillText(o.titel, M + dx, ty); g.restore(); }
+  g.fillStyle = ink; g.fillRect(0, 0, W, 64); g.fillRect(0, H - 64, W, 64); g.fillStyle = te; g.fillRect(0, 64, W, 14); g.fillRect(0, H - 78, W, 14); g.fillStyle = ink;
+  try { const im = new Image(); im.src = 'data:image/svg+xml,' + encodeURIComponent(merk(S.spel, 1).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" ')); await im.decode(); g.drawImage(im, W - M - 210, 440, 210, 210); } catch (e) { }
+  g.font = 'italic 400 76px "IM Fell Double Pica"'; const datum = new Date(S.begin).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' }); g.fillText(`${S.team}, Arnhem, ${datum}`.slice(0, 66), M, 520);
+  if (S.namen) { g.font = '500 54px "Alegreya Sans"'; g.fillText(regels(S.namen, W - 2 * M - 260)[0], M, 600); }
   let y = 680; if (o.teken) y = o.teken(g, { W, H, M, y, ink, li, regels });
   const T = o.tegels.slice(0, 9), n = T.length, slotH = 330;
   if (n) {
@@ -391,11 +407,11 @@ async function collage(o) { // {titel, regel, tegels:[{foto,kop,tekst}], slot, t
     for (let i = 0; i < n; i++) {
       const t = T[i], r = Math.floor(i / kol), inRij = r === rij - 1 ? n - r * kol : kol, off = (kol - inRij) * (bw + gx) / 2, x = M + off + (i % kol) * (bw + gx), yy = y + r * (bh + 40), fh = bh - th; let im = null;
       try { const b = t.foto && await fotoHaal(t.foto); if (b) im = await beeldVan(b); } catch (e) { }
-      if (im) { const f = Math.max(bw / im.width, fh / im.height), sw = bw / f, sh = fh / f; const sx = (im.width - sw) / 2, sy = (im.height - sh) / 2; if (SP.zwartwit) { const q = zwartWit(im, bw, fh, sx, sy, sw, sh); g.drawImage(q, x, yy, bw, fh); q.width = q.height = 0; } else g.drawImage(im, sx, sy, sw, sh, x, yy, bw, fh); im.close && im.close(); } else { g.fillRect(x, yy, bw, fh); g.fillStyle = li; g.font = 'italic 400 64px "IM Fell Double Pica"'; g.textAlign = 'center'; regels(t.leeg || 'zonder foto', bw - 80).slice(0, 4).forEach((q, j) => g.fillText(q, x + bw / 2, yy + fh / 2 + j * 70)); g.textAlign = 'left'; g.fillStyle = ink; }
+      if (im) { const f = Math.max(bw / im.width, fh / im.height), sw = bw / f, sh = fh / f; const sx = (im.width - sw) / 2, sy = (im.height - sh) / 2; if (SP.zwartwit) { const q = zwartWit(im, bw, fh, sx, sy, sw, sh); g.drawImage(q, x, yy, bw, fh); q.width = q.height = 0; } else g.drawImage(im, sx, sy, sw, sh, x, yy, bw, fh); im.close && im.close(); } else { g.fillStyle = ho; g.fillRect(x, yy, bw, fh); g.fillStyle = li; g.font = 'italic 400 64px "IM Fell Double Pica"'; g.textAlign = 'center'; regels(t.leeg || 'zonder foto', bw - 80).slice(0, 4).forEach((q, j) => g.fillText(q, x + bw / 2, yy + fh / 2 + j * 70)); g.textAlign = 'left'; g.fillStyle = ink; }
       g.lineWidth = 5; g.strokeStyle = ink; g.strokeRect(x, yy, bw, fh); g.font = '800 42px "Alegreya Sans"'; g.fillText(regels(t.kop, bw)[0] || '', x, yy + fh + 54); g.font = 'italic 400 50px "IM Fell Double Pica"'; regels(t.tekst || '', bw).slice(0, Math.max(1, Math.floor((th - 64) / 54))).forEach((q, j) => g.fillText(q, x, yy + fh + 108 + j * 54));
     }
   }
-  g.fillRect(M, H - slotH + 60, W - 2 * M, 6); g.font = '400 84px "IM Fell Double Pica"'; regels(o.slot, W - 2 * M).slice(0, 2).forEach((q, j) => g.fillText(q, M, H - slotH + 165 + j * 90));
+  g.fillStyle = te; g.fillRect(M, H - slotH + 40, W - 2 * M, 12); g.fillStyle = ink; g.font = '400 84px "IM Fell Double Pica"'; regels(o.slot, W - 2 * M).slice(0, 2).forEach((q, j) => g.fillText(q, M, H - slotH + 140 + j * 86));
   return c;
 }
 async function toonCollage(o) {
@@ -412,12 +428,12 @@ async function bestaat(w) { try { if (!bloem) bloem = new Uint8Array(await (awai
 
 // ---------- voorpagina
 function voordeur() {
-  S = SP = null; document.title = 'Stadsspel Arnhem'; kleuren({ kleur: ['#111111', '#ffffff'] });
-  const a = scherm({ kop: 'Arnhem', titel: 'Welke doos heb je?', html: `<ul class="lijst">${Object.entries(INH.spel).map(([id, s]) => `<li><button type="button" data-id="${id}"><span><b>${esc(s.naam)}</b><small>${esc(s.zin)}</small></span></button></li>`).join('')}</ul><p class="kl">${esc(INH.privacy)}</p><p class="kl">${esc(INH.bron)}</p>`, knoppen: [['Alles op deze telefoon wissen', async b => { await wisAlles(); b.textContent = 'Gewist'; b.disabled = true; }, 'w']] });
+  S = SP = null; document.title = 'Stadsspel Arnhem'; kleuren({ kleur: ['#111111', '#ffffff', '#111111', '#ffd400', '#ffd400'] });
+  const a = scherm({ kop: 'Arnhem', titel: 'Welke doos heb je?', html: `<ul class="lijst">${Object.entries(INH.spel).map(([id, s]) => `<li><button type="button" data-id="${id}" class="mt">${merk(id, id === 'wachtte' || id === 'gilde' ? 1 : .3)}<span><b>${esc(s.naam)}</b><small>${esc(s.zin)}</small></span></button></li>`).join('')}</ul><p class="kl">${esc(INH.privacy)}</p><p class="kl">${esc(INH.bron)}</p>`, knoppen: [['Alles op deze telefoon wissen', async b => { await wisAlles(); b.textContent = 'Gewist'; b.disabled = true; }, 'w']] });
   a.querySelectorAll('[data-id]').forEach(b => b.onclick = () => { location.hash = b.dataset.id; });
 }
 async function zelftest() { // technisch verslag zonder naam, plaats, foto of toestelnummer; de speler kopieert het zelf
-  S = SP = null; document.title = 'Zelftest'; kleuren({ kleur: ['#111111', '#ffffff'] });
+  S = SP = null; document.title = 'Zelftest'; kleuren({ kleur: ['#111111', '#ffffff', '#111111', '#ffd400', '#ffd400'] });
   const u = navigator.userAgent, br = (u.match(/(Firefox|FxiOS|SamsungBrowser|EdgA?|CriOS|Chrome)\/(\d+)/) || u.match(/(Version)\/(\d+).*Safari/) || ['', 'onbekend', '']), R = [];
   R.push(`Browser: ${br[1] === 'Version' ? 'Safari' : br[1]} ${br[2]}`, `Systeem: ${/Android/.test(u) ? 'Android' : /iPhone|iPad/.test(u) ? 'iOS' : 'anders'}`);
   scherm({ kop: 'Voor de maker', titel: 'Zelftest', html: '<p>Even geduld. Ik meet hoe snel deze telefoon tekens leest.</p>' });

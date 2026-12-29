@@ -3,7 +3,8 @@
 De webpagina bij vijf stadsspellen voor Arnhem. Zonder de doos met kaarten doet de pagina niets.
 
 - Geen account, geen teller, geen server die iets ontvangt.
-- Plaats, foto's en antwoorden blijven op de telefoon van de speler en worden na zeven dagen gewist.
+- Plaats, foto's, namen en antwoorden blijven op de telefoon van de speler. Wie de pagina na zeven dagen weer opent, begint schoon. Met een knop is alles meteen te wissen.
+- De webhost ziet, zoals bij elke website, het ip-adres van bezoekers. De maker krijgt dat niet te zien.
 - Na de eerste keer laden werkt de pagina ook zonder internet.
 
 ## Online zetten

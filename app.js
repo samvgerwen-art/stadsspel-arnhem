@@ -70,8 +70,8 @@ const sleutel = id => 'stad.' + id;
 function bewaar() { S.laatst = Date.now(); try { localStorage.setItem(sleutel(S.spel), JSON.stringify(S)); } catch (e) { } }
 function laad(id) { try { const s = JSON.parse(localStorage.getItem(sleutel(id))); if (s && Date.now() - s.laatst < HOUD) return s; } catch (e) { } return null; }
 async function wisSpel(id) { localStorage.removeItem(sleutel(id)); try { await dbDoe('readwrite', s => s.delete(IDBKeyRange.bound(id + '/', id + '/\uffff'))); } catch (e) { } }
-async function wisAlles() { for (const id in INH.spel) await wisSpel(id); localStorage.removeItem('stad.meet'); localStorage.removeItem('stad.fout'); try { await dbDoe('readwrite', s => s.clear()); } catch (e) { } }
-function ruimOud() { for (const id in INH.spel) { try { const s = JSON.parse(localStorage.getItem(sleutel(id))); if (s && Date.now() - s.laatst >= HOUD) wisSpel(id); } catch (e) { } } }
+async function wisAlles() { for (const id in INH.spel) await wisSpel(id); localStorage.removeItem('stad.meet'); localStorage.removeItem('stad.fout'); localStorage.removeItem('stad.bord'); try { await dbDoe('readwrite', s => s.clear()); } catch (e) { } }
+function ruimOud() { try { const b = JSON.parse(localStorage.getItem('stad.bord')); if (b && Date.now() - b.t >= HOUD) localStorage.removeItem('stad.bord'); } catch (e) { } for (const id in INH.spel) { try { const s = JSON.parse(localStorage.getItem(sleutel(id))); if (s && Date.now() - s.laatst >= HOUD) wisSpel(id); } catch (e) { } } }
 
 // ---------- storingen: alleen soort fout en regelnummer, nooit de tekst zelf (daar kan invoer in staan)
 function noteer(soort, bron, regel) { try { const l = JSON.parse(localStorage.getItem('stad.fout')) || []; l.push(`${String(soort).replace(/[^A-Za-z]/g, '').slice(0, 30) || 'Error'} ${String(bron || '').split('/').pop().replace(/[^a-z.]/gi, '').slice(0, 20)}:${+regel || 0}`); localStorage.setItem('stad.fout', JSON.stringify(l.slice(-8))); } catch (e) { } }
@@ -105,7 +105,7 @@ function tipVak(inh, T) { // T: {id, t:[tip 1, tip 2], door, knop, doe, stil}
 let opruim = [];
 const bijVertrek = f => opruim.push(f);
 function leeg() { for (const f of opruim.splice(0)) try { f(); } catch (e) { } }
-function scherm({ kop = '', titel = '', html = '', knoppen = [], donker = false, terug = null, klas = '', tips = null }) {
+function scherm({ kop = '', titel = '', html = '', knoppen = [], donker = false, terug = null, klas = '', tips = null, onder = [] }) { // onder: knoppen die onderaan de tekst staan en niet blijven plakken
   leeg(); document.body.className = donker ? 'donker' : '';
   const a = $('#app'); a.replaceChildren();
   if (S && S.proef) a.append(el('<div class="proef">Proefstand. De plaatsbepaling is uit.</div>'));
@@ -113,6 +113,7 @@ function scherm({ kop = '', titel = '', html = '', knoppen = [], donker = false,
   if (terug) { const b = el(`<button type="button">${esc(terug[0])}</button>`); b.onclick = terug[1]; k.append(b); }
   a.append(k);
   const inh = el(`<div class="inh ${klas}">${titel ? `<h1 tabindex="-1">${esc(titel)}</h1>` : ''}${html}</div>`); a.append(inh); if (tips && tips.t && S) tipVak(inh, tips);
+  if (onder.length) { const o = el('<div class="onder"></div>'); for (const [t, f] of onder) { const b = el(`<button type="button" class="k w">${esc(t)}</button>`); b.onclick = () => f(b); o.append(b); } inh.append(o); }
   const v = el('<div class="voet"></div>');
   for (const [t, f, w] of knoppen) { const b = el(`<button type="button" class="k ${w || ''}">${esc(t)}</button>`); b.onclick = () => f(b); v.append(b); }
   if (knoppen.length) a.append(v);
@@ -184,7 +185,7 @@ const versePlek = () => new Promise(ok => { const k = setTimeout(ok, 9000), klaa
 const totPlek = p => G.pos && Date.now() - G.tijd < 90000 ? afstand(G.pos.latitude, G.pos.longitude, p.lat, p.lon) : null;
 const isEr = p => { if (S && S.proef) return true; const d = totPlek(p); return d !== null && G.pos.accuracy < 120 && d <= p.straal + Math.min(30, G.pos.accuracy); };
 const afstandTekst = d => d === null ? '' : d < 1000 ? `${Math.max(5, Math.round(d / 5) * 5)} m` : `${(d / 1000).toFixed(1).replace('.', ',')} km`;
-function gpsSlot(p, o = {}) { // het slot gaat open op de plek, of met de noodcode uit de doos
+function gpsSlot(p, o = {}) { // het slot gaat open op de plek, of met de noodcode uit de koffer
   return new Promise(ok => {
     cameraUit(); gpsAan(); const begin = Date.now(); let pog = 0, klaar = false;
     const open = hoe => { if (klaar) return; klaar = true; gpsUit(); if (hoe === 'gps') tril(); ok(hoe); };
@@ -196,7 +197,7 @@ function gpsSlot(p, o = {}) { // het slot gaat open op de plek, of met de noodco
     const nood = a.querySelector('.nood');
     const toonNood = () => {
       if (nood.firstChild) return;
-      const n = el(`<details><summary>Lukt het niet? Gebruik de noodkaart</summary><p>Vouw de noodkaart uit de doos open en zoek deze plek op. ${esc(SP.noodstraf || 'Het kost jullie niets.')}</p><label>Noodcode<input type="text" inputmode="numeric" maxlength="3" autocomplete="off"></label><div class="fout" hidden role="alert">Die code hoort niet bij deze plek.</div><button type="button" class="k w" style="margin-top:9px">Open met noodcode</button></details>`);
+      const n = el(`<details><summary>Lukt het niet? Gebruik de noodkaart</summary><p>Vouw de noodkaart uit de koffer open en zoek deze plek op. ${esc(SP.noodstraf || 'Het kost jullie niets.')}</p><label>Noodcode<input type="text" inputmode="numeric" maxlength="3" autocomplete="off"></label><div class="fout" hidden role="alert">Die code hoort niet bij deze plek.</div><button type="button" class="k w" style="margin-top:9px">Open met noodcode</button></details>`);
       n.querySelector('button').onclick = () => { if (n.querySelector('input').value.trim() === p.nood) { S.nood = (S.nood || 0) + 1; bewaar(); open('nood'); } else n.querySelector('.fout').hidden = false; };
       nood.append(n);
     };
@@ -288,6 +289,7 @@ function camera(o) {
         const W = vid.videoWidth, H = vid.videoHeight, m = Math.min(1, (o.fijn ? 860 : 700) / Math.max(W, H)); const w = Math.round(W * m), h = Math.round(H * m); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
         cx.drawImage(vid, 0, 0, w, h); const z = await kijkNaar(cx.getImageData(0, 0, w, h).data, w, h, beurt++ % 2); if (klaar) return;
         if (z) {
+          if (o.meet) for (const q of z) if (q.id === o.meet.z) q.zwart = hoeZwart(cx, w, h, q.k, o.meet.vak);
           for (const q of z) { q.k = q.k.map(p => [p[0] / m, p[1] / m]); q.mx /= m; q.my /= m; q.maat /= m; }
           if (z.length) { laatste = z; mist = 0; } else if (++mist > 4) laatste = [];
           teken(laatste, W, H); if (o.glas) { plak(laatste.find(q => q.id === o.glas.z), W, H); if (plaatst) rust = 20; }
@@ -320,6 +322,12 @@ function camera(o) {
     bijVertrek(() => { klaar = true; document.removeEventListener('visibilitychange', terug); vid.pause(); vid.srcObject = null; magSlapen(); clearTimeout(uitTik); uitTik = setTimeout(cameraUit, 20000); });
   });
 }
+function hoeZwart(cx, w, h, k, v) { // welk deel van een vak naast het teken is zwart? Zwart en wit van het teken zelf zijn de maat
+  const H = Oog.homografie([[0, 0], [1, 0], [1, 1], [0, 1]], k); if (!H) return 0; const d = cx.getImageData(0, 0, w, h).data;
+  const px = (x, y) => { const [a, b] = Oog.pas(H, x, y), i = Math.round(a), j = Math.round(b); if (i < 0 || j < 0 || i >= w || j >= h) return -1; const o = (j * w + i) * 4; return (d[o] * 77 + d[o + 1] * 150 + d[o + 2] * 29) >> 8; };
+  let zw = 0, wi = 0, n = 0; for (let i = 1; i < 14; i += 2) { const a = px(i / 14, 1 / 14), b = px(i / 14, 13 / 14), c = px(i / 14, -.07), e = px(-.07, i / 14); if (a < 0 || b < 0 || c < 0 || e < 0) return 0; zw += a + b; wi += c + e; n += 2; }
+  const grens = (zw + wi) / n / 2; let z = 0, t = 0; for (let y = 0; y < 16; y++) for (let x = 0; x < 14; x++) { const q = px(v[0] + (v[2] - v[0]) * (x + .5) / 14, v[1] + (v[3] - v[1]) * (y + .5) / 16); if (q < 0) return 0; t++; if (q < grens) z++; } return z / t;
+}
 function keurFoto(g, w, h, o, zoekZelf) { // licht, beeldinhoud en (bij een losse foto) het teken
   const d = g.getImageData(0, 0, w, h).data, n = w * h; let s = 0, s2 = 0, c = 0; for (let i = 0; i < n; i += 97) { const v = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8; s += v; s2 += v * v; c++; }
   const m = s / c, sd = Math.sqrt(s2 / c - m * m); if (m < 22) return 'Te donker. Zoek wat licht op en probeer het nog eens.'; if (sd < 12) return 'Hier is niets op te zien. Zorg dat de plek achter de kaart staat.';
@@ -328,7 +336,7 @@ function keurFoto(g, w, h, o, zoekZelf) { // licht, beeldinhoud en (bij een loss
 }
 // één teken scannen
 const SCANTIP = ['Houd je telefoon recht boven het teken, zo hoog dat het hele teken in beeld is. Zorg voor licht, zonder schaduw.', 'Lukt het nog niet? Tik onder het beeld op "Camera werkt niet?" en typ de vier cijfers die onder het teken staan.'];
-const zegel = (ids, o) => camera({ tips: { id: 'scan:' + ids[0], t: o.wat ? [o.wat + ' ' + SCANTIP[0], SCANTIP[1]] : SCANTIP, los: true, zwijg: true }, ...o, beeld: (z, zeg) => { const q = z.find(x => ids.includes(x.id)); if (q) return q.id; if (z.length) zeg(o.mis || (SP.zegelnaam[z[0].id] ? `Dat is ${naamZegel(z[0].id)}. Ik zoek iets anders.` : 'Dit teken hoort niet bij deze doos.')); else zeg(o.zoek || 'Richt op het teken.'); } });
+const zegel = (ids, o) => camera({ tips: { id: 'scan:' + ids[0], t: o.wat ? [o.wat + ' ' + SCANTIP[0], SCANTIP[1]] : SCANTIP, los: true, zwijg: true }, ...o, beeld: (z, zeg) => { const q = z.find(x => ids.includes(x.id)); if (q) return q.id; if (z.length) zeg(o.mis || (SP.zegelnaam[z[0].id] ? `Dat is ${naamZegel(z[0].id)}. Ik zoek iets anders.` : 'Dit teken hoort niet bij deze koffer.')); else zeg(o.zoek || 'Richt op het teken.'); } });
 // twee tekens naast elkaar, links en rechts maakt uit
 function paar(z) { for (const a of z) for (const b of z) if (a !== b && (a.hand ? z.indexOf(b) === z.indexOf(a) + 1 : Oog.naast(a, b))) return [a.id, b.id]; return null; }
 async function bewijs(o) { // foto met de kaart in beeld, op de plek zelf
@@ -348,7 +356,7 @@ const GLASTIP = ['Leg het papier plat neer. Houd je telefoon er recht boven, zo 
 const kijkglas = (o) => new Promise(async klaar => { let gezien = false; const tid = 'glas:' + (o.tijd || o.glas.z), ok = () => { klokWeg(tid); klaar(); }; const k = camera({ ...o, tips: { id: tid, zwijg: true, t: GLASTIP, door: 'Lukt het niet? Dan kunnen jullie gewoon door.', doe: ok, ...o.tips }, gezien: () => { gezien = true; const b = $('.voet .k:last-child'); if (b) b.disabled = false; }, knoppen: [[o.knop || 'Ik heb het', () => gezien && ok()]] }); const b = $('.voet .k:last-child'); if (b) b.disabled = true; await k; ok(); });
 function zwartScherm(sec = 45) { return new Promise(ok => { const d = el('<button type="button" class="zwart" aria-label="Zwart scherm. Tik om te stoppen."></button>'); const weg = () => { clearTimeout(t); d.remove(); ok(); }; d.onclick = weg; document.body.append(d); const t = setTimeout(weg, sec * 1000); bijVertrek(() => { clearTimeout(t); d.remove(); }); }); }
 
-// ---------- verborgen woorden op de bladen uit de doos
+// ---------- verborgen woorden op de bladen uit de koffer
 const bladOpen = b => b.w.filter(w => !S.geheim.includes(w[0]));
 const bladTips = b => { const o = bladOpen(b), twee = o.length > 1, t = n => o.map((w, i) => (twee ? `${['Eerste', 'Tweede'][i]} woord: ` : '') + w[n]).join('\n'); return { id: 'blad:' + b.naam, t: [() => t(1), () => t(2)], door: 'Lukt het niet? Speel gerust door. Dit blad blijft bij Verborgen woorden staan, en aan het eind van het spel hoor je het antwoord.' }; };
 const bladBezig = () => (SP.bladen || []).filter(b => S.klok && S.klok['blad:' + b.naam]);
@@ -357,7 +365,7 @@ const geheimKnop = () => [nieuweTips() ? 'Verborgen woorden: nieuwe tip' : `Verb
 function geheimen() {
   const L = bladBezig(), a = scherm({
     kop: SP.naam, titel: 'Verborgen woorden', terug: naarKaart(),
-    html: `<p>In de doos zijn ${SP.geheimen.length} woorden verstopt. Jullie vonden er ${S.geheim.length || 'nog geen'}.</p><p class="kl">Ze zijn extra: je kunt het spel ook zonder uitspelen en winnen. Vertrouw je een blad niet? Scan het teken dat erop staat. Vanaf dan loopt de tijd.</p>${L.length ? `<ul class="lijst">${L.map((b, i) => `<li><button type="button" data-b="${i}"><span><b>${esc(b.naam)}</b><small data-s></small></span><em>${bladOpen(b).length ? '' : '✓'}</em></button></li>`).join('')}</ul>` : ''}`,
+    html: `<p>In de koffer zijn ${SP.geheimen.length} woorden verstopt. Jullie vonden er ${S.geheim.length || 'nog geen'}.</p><p class="kl">Ze zijn extra: je kunt het spel ook zonder uitspelen en winnen. Vertrouw je een blad niet? Scan het teken dat erop staat. Vanaf dan loopt de tijd.</p>${L.length ? `<ul class="lijst">${L.map((b, i) => `<li><button type="button" data-b="${i}"><span><b>${esc(b.naam)}</b><small data-s></small></span><em>${bladOpen(b).length ? '' : '✓'}</em></button></li>`).join('')}</ul>` : ''}`,
     knoppen: [['Onderzoek een blad', onderzoek], ['Wij hebben een woord', () => geheimInvoer(), 'w']]
   });
   const tik = () => a.querySelectorAll('[data-b]').forEach(k => { const b = L[+k.dataset.b], n = tipN('blad:' + b.naam); k.querySelector('[data-s]').textContent = !bladOpen(b).length ? 'Gevonden' : n === 2 ? 'Beide tips staan klaar' : n ? `Eén tip staat klaar. De volgende over ${tipOver('blad:' + b.naam)}` : `Eerst zelf zoeken. Tip over ${tipOver('blad:' + b.naam)}`; });
@@ -365,7 +373,7 @@ function geheimen() {
   a.querySelectorAll('[data-b]').forEach(k => k.onclick = () => blad(L[+k.dataset.b]));
 }
 async function onderzoek() {
-  const id = await camera({ titel: 'Onderzoek een blad', html: '<p>Kies een blad uit de doos, of de omslag, en richt op het teken.</p>', knoppen: [['Terug', () => geheimen(), 'w']], beeld: (z, zeg) => { const q = z.find(x => SP.bladen.some(b => b.z.includes(x.id))); if (q) return q.id; if (z.length) zeg(SP.zegelnaam[z[0].id] ? `Op ${naamZegel(z[0].id)} is geen woord verstopt.` : 'Dit teken hoort niet bij deze doos.'); else zeg('Richt op het teken.'); } });
+  const id = await camera({ titel: 'Onderzoek een blad', html: '<p>Kies een blad uit de koffer, of de omslag, en richt op het teken.</p>', knoppen: [['Terug', () => geheimen(), 'w']], beeld: (z, zeg) => { const q = z.find(x => SP.bladen.some(b => b.z.includes(x.id))); if (q) return q.id; if (z.length) zeg(SP.zegelnaam[z[0].id] ? `Op ${naamZegel(z[0].id)} is geen woord verstopt.` : 'Dit teken hoort niet bij deze koffer.'); else zeg('Richt op het teken.'); } });
   blad(SP.bladen.find(b => b.z.includes(id)));
 }
 function blad(b) {
@@ -406,23 +414,24 @@ async function speelPlek(p) {
   s.klaar = true; bewaar(); if (SP.regels.naPlek && await SP.regels.naPlek(p, s) === 'uit') return; kaart();
 }
 function meer() {
-  scherm({ kop: SP.naam, titel: 'Meer', terug: naarKaart(), html: `<p>Spelcode voor andere telefoons: <b style="letter-spacing:.12em">${S.code}</b></p><p class="kl">Scan met een tweede telefoon dezelfde qr-code, kies "Ik kijk mee" en typ deze code. Elke telefoon ziet iets anders.</p><p class="kl">${esc(INH.privacy)}</p>`, knoppen: [...(SP.geheimen.length ? [['Verborgen woorden', geheimen]] : []), ['Spelregels in het kort', async () => { await toon({ kop: SP.naam, titel: 'In het kort', html: SP.kort.map(t => `<p>${esc(t)}</p>`).join(''), knop: 'Terug' }); kaart(); }, 'w'], ['Stoppen en alles wissen', async () => { if (await kies({ kop: SP.naam, titel: 'Alles wissen?', html: '<p>Foto\'s, antwoorden en de stand verdwijnen van deze telefoon. Dat kan niet terug.</p>' }, ['Nee, terug naar het spel', 'Ja, wis alles']) === 1) { const id = S.spel; S = null; await wisSpel(id); start(id); } else kaart(); }, 'w']] });
+  scherm({ kop: SP.naam, titel: 'Meer', terug: naarKaart(), html: `<p>Spelcode voor andere telefoons: <b style="letter-spacing:.12em">${S.code}</b></p><p class="kl">Scan met een tweede telefoon de qr-code op de omslag, kies "Ik kijk mee" en typ deze code. Elke telefoon ziet iets anders.</p><p class="kl">${esc(INH.privacy)}</p>`, knoppen: [...(SP.geheimen.length ? [['Verborgen woorden', geheimen]] : []), ['Spelregels in het kort', async () => { await toon({ kop: SP.naam, titel: 'In het kort', html: SP.kort.map(t => `<p>${esc(t)}</p>`).join(''), knop: 'Terug' }); kaart(); }, 'w'], ['Stoppen en alles wissen', async () => { if (await kies({ kop: SP.naam, titel: 'Alles wissen?', html: '<p>Foto\'s, antwoorden en de stand verdwijnen van deze telefoon. Dat kan niet terug. Een navulset werkt voor één spel, dus na vandaag kunnen jullie met deze set niet opnieuw beginnen.</p>' }, ['Nee, terug naar het spel', 'Ja, wis alles']) === 1) { const id = S.spel; S = null; await wisSpel(id); start(id); } else kaart(); }, 'w']] });
 }
 
 // ---------- begin van een spel
 function kleuren(sp) { const r = document.documentElement.style; ['--acc', '--licht', '--hoofd', '--tegen', '--extra'].forEach((n, i) => r.setProperty(n, sp.kleur[i])); document.querySelector('meta[name=theme-color]')?.remove(); document.head.append(el(`<meta name="theme-color" content="${sp.kleur[0]}">`)); }
-async function start(id) {
+async function start(id, code = '') {
   SP = INH.spel[id]; SP.id = id; SP.regels = REGELS[id]; kleuren(SP); document.title = SP.naam; const oud = laad(id);
   const kn = [['Begin een nieuw spel', nieuw], ['Ik kijk mee met een ander', () => meekijk(id), 'w']]; if (oud) kn.unshift([oud.uit ? 'Terug naar de uitslag' : `Verder spelen als ${oud.team}`, () => { S = oud; if (S.gestart || S.uit) kaart(); else inleiding(); }]);
   scherm({ kop: 'Arnhem', titel: SP.naam, donker: true, html: `<p class="gr">${esc(SP.zin)}</p><img class="held" src="img/${id}.webp" width="1080" height="1350" alt=""><p class="kl">${esc(SP.maat)}</p>${/iPhone|iPad/.test(navigator.userAgent) ? "<details><summary>iPhone: maar één keer toestemming geven</summary><p class=\"kl\">Tik in Safari op het teken links in de adresbalk en kies Website-instellingen. Zet Camera en Locatie op Sta toe. Dan vraagt je telefoon het niet steeds opnieuw.</p></details>" : ""}<p class="kl" data-net ${Bewaard[id] ? "" : "hidden"}>Dit spel staat op je telefoon. Het werkt nu ook zonder bereik.</p>`, knoppen: kn });
   async function nieuw() {
-    await toon({ kop: SP.naam, titel: 'Wat deze pagina doet', html: `<p>Je hebt de doos nodig. Zonder doos doet je telefoon niets, en zonder telefoon de doos ook niet.</p><p>De pagina gebruikt je <b>locatie</b> om te zien of jullie op de plek staan, en je <b>camera</b> voor de tekens en jullie foto's.</p><p>${esc(INH.privacy)}</p><p class="kl">Neem een volle accu mee, en blijf op de stoep als je op je scherm kijkt.</p>` });
-    const u = await vraag({ kop: SP.naam, titel: 'Wie zijn jullie?', keur: v => v.team ? '' : 'Geef jullie team een naam.' }, [['team', 'Naam van het team', { max: 24 }], ['namen', 'Jullie voornamen, voor het aandenken', { max: 60, hulp: 'Mag leeg blijven.' }]]);
+    await toon({ kop: SP.naam, titel: 'Wat deze pagina doet', html: `<p>Je hebt de koffer en een dichte navulset nodig. Zonder koffer doet je telefoon niets, en zonder telefoon de koffer ook niet.</p><p>De pagina gebruikt je <b>locatie</b> om te zien of jullie op de plek staan, en je <b>camera</b> voor de tekens en jullie foto's.</p><p>${esc(INH.privacy)}</p><p class="kl">Neem een volle accu mee, en blijf op de stoep als je op je scherm kijkt.</p>` });
+    const set = await codeVraag(id, code); if (!set) return;
+    const u = await vraag({ kop: SP.naam, titel: 'Wie zijn jullie?', keur: v => v.team ? '' : 'Geef jullie team een naam.' }, [['team', 'Naam van het team', { max: 24, hulp: id === 'wachtte' ? '' : 'Spelen jullie tegen andere teams? Dan komt deze naam op het scorebord.' }], ['namen', 'Jullie voornamen, voor het aandenken', { max: 60, hulp: 'Mag leeg blijven.' }]]);
     const mak = await kies({ kop: SP.naam, titel: 'Hoe spelen jullie?', html: `<p class="kl">${esc(SP.makuitleg)}</p>` }, ['Gewoon', 'Met kinderen, iets milder']);
     wisSpel(id); const r = crypto.getRandomValues(new Uint8Array(4)), abc = 'ABCDEFGHJKLMNPRSTUVWXYZ';
     S = { spel: id, team: u.team, namen: u.namen, mak: mak === 1, code: [...r].map(x => abc[x % abc.length]).join(''), begin: Date.now(), plek: {}, fotos: [], geheim: [], dag: [], x: {} };
     if (/^proefstand$/i.test(u.team.replace(/\W/g, '')) || hash(schoon(u.team)) === INH.proef) S.proef = true;
-    SP.regels.begin(); inleiding();
+    codeOp(set); SP.regels.begin(); inleiding();
   }
   async function inleiding() { gpsAan(); await SP.regels.intro(); S.gestart = true; bewaar(); try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch (e) { } kaart(); }
 }
@@ -444,13 +453,14 @@ async function collage(o) { // {titel, regel, tegels:[{foto,kop,tekst}], slot, t
   g.fillStyle = li; g.fillRect(0, 0, W, H); g.fillStyle = ink; g.textBaseline = 'alphabetic';
   const M = 150; const past = (t, f, max, van) => { let n = van; do { g.font = f(n); n -= 4; } while (g.measureText(t).width > max && n > 24); };
   const regels = (t, max) => { const u = []; let r = ''; for (const w of String(t).split(/\s+/)) { if (r && g.measureText(r + ' ' + w).width > max) { u.push(r); r = w; } else r = r ? r + ' ' + w : w; } if (r) u.push(r); return u; };
-  past(o.titel, n => `400 ${n}px "IM Fell Double Pica"`, W - 2 * M, 300); const ty = 390; // titel, doorgesneden zoals op de doos
+  past(o.titel, n => `400 ${n}px "IM Fell Double Pica"`, W - 2 * M, 300); const ty = 390; // titel, doorgesneden zoals op de omslag
   for (const [y0, y1, dx, kl] of S.spel === 'wachtte' ? [[0, ty + 110, 0, ink]] : [[0, ty - 72, 10, ink], [ty - 72, ty + 110, -10, ho]]) { g.save(); g.beginPath(); g.rect(0, y0, W, y1 - y0); g.clip(); g.fillStyle = kl; g.fillText(o.titel, M + dx, ty); g.restore(); }
   g.fillStyle = ink; g.fillRect(0, 0, W, 64); g.fillRect(0, H - 64, W, 64); g.fillStyle = te; g.fillRect(0, 64, W, 14); g.fillRect(0, H - 78, W, 14); g.fillStyle = ink;
   try { const im = new Image(); im.src = 'data:image/svg+xml,' + encodeURIComponent(merk(S.spel, 1).replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="300" ')); await im.decode(); g.drawImage(im, W - M - 210, 440, 210, 210); } catch (e) { }
   g.font = 'italic 400 76px "IM Fell Double Pica"'; const datum = new Date(S.begin).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long', year: 'numeric' }); g.fillText(`${S.team}, Arnhem, ${datum}`.slice(0, 66), M, 520);
   if (S.namen) { g.font = '500 54px "Alegreya Sans"'; g.fillText(regels(S.namen, W - 2 * M - 260)[0], M, 600); }
-  let y = 680; if (o.teken) y = o.teken(g, { W, H, M, y, ink, li, regels });
+  let y = 680; if (o.teken) y = o.teken(g, { W, H, M, y, ink, li, regels }); else y = bordTeken(g, { W, M, y, ink, li, te, regels });
+  g.fillStyle = ink; g.textAlign = 'left';
   const T = o.tegels.slice(0, 9), n = T.length, slotH = 330;
   if (n) {
     const kol = n <= 2 ? n : n <= 4 ? 2 : 3, rij = Math.ceil(n / kol), gx = 56, bh = (H - slotH - y - (rij - 1) * 40) / rij, bw = (W - 2 * M - (kol - 1) * gx) / kol, th = Math.min(210, bh * .3);
@@ -479,7 +489,7 @@ async function bestaat(w) { try { if (!bloem) bloem = new Uint8Array(await (awai
 // ---------- voorpagina
 function voordeur() {
   S = SP = null; document.title = 'Stadsspel Arnhem'; kleuren({ kleur: ['#111111', '#ffffff', '#111111', '#ffd400', '#ffd400'] });
-  const a = scherm({ kop: 'Arnhem', titel: 'Welke doos heb je?', html: `<ul class="lijst">${Object.entries(INH.spel).map(([id, s]) => `<li><button type="button" data-id="${id}" class="mt">${merk(id, id === 'wachtte' || id === 'gilde' ? 1 : .3)}<span><b>${esc(s.naam)}</b><small>${esc(s.zin)}</small></span></button></li>`).join('')}</ul><p class="kl">${esc(INH.privacy)}</p><p class="kl">${esc(INH.bron)}</p>`, knoppen: [['Alles op deze telefoon wissen', async b => { await wisAlles(); b.textContent = 'Gewist'; b.disabled = true; }, 'w']] });
+  const a = scherm({ kop: 'Arnhem', titel: 'Welke koffer heb je?', html: `<ul class="lijst">${Object.entries(INH.spel).map(([id, s]) => `<li><button type="button" data-id="${id}" class="mt">${merk(id, id === 'wachtte' || id === 'gilde' ? 1 : .3)}<span><b>${esc(s.naam)}</b><small>${esc(s.zin)}</small></span></button></li>`).join('')}</ul><p class="kl">${esc(INH.privacy)}</p><p class="kl">${esc(INH.bron)}</p>`, knoppen: [...(bordLees().length ? [['Scorebord', () => { location.hash = 'bord'; }]] : []), ['Alles op deze telefoon wissen', async b => { await wisAlles(); b.textContent = 'Gewist'; b.disabled = true; }, 'w']] });
   a.querySelectorAll('[data-id]').forEach(b => b.onclick = () => { location.hash = b.dataset.id; });
 }
 async function zelftest() { // technisch verslag zonder naam, plaats, foto of toestelnummer; de speler kopieert het zelf
@@ -507,6 +517,6 @@ function bewaarVoorOnderweg(id) { // pas na het eerste scherm, en alleen wat dit
   const doe = async () => { try { await navigator.serviceWorker.register('sw.js'); const r = await navigator.serviceWorker.ready; if (id && r.active) r.active.postMessage({ spel: id }); } catch (e) { } };
   bewaarTik = setTimeout(doe, document.readyState === 'complete' ? 300 : 1800);
 }
-function route() { leeg(); cameraUit(); const h = location.hash.slice(1); S = null; if (h === 'meet') return meetstand(); if (h === 'test') return zelftest(); bewaarVoorOnderweg(INH.spel[h] ? h : ''); if (INH.spel[h]) return start(h); voordeur(); }
+function route() { leeg(); cameraUit(); const h = location.hash.slice(1); S = null; if (h === 'meet') return meetstand(); if (h === 'test') return zelftest(); const [a, b] = h.split('/'); bewaarVoorOnderweg(INH.spel[a] ? a : ''); if (a === 'bord') return bordRoute(b); if (INH.spel[a]) { if (b) history.replaceState(null, '', '#' + a); return start(a, codeSchoon(b || '')); } voordeur(); }
 window.addEventListener('hashchange', route);
 window.addEventListener('DOMContentLoaded', () => { ruimOud(); route(); });

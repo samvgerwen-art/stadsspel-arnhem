@@ -114,3 +114,17 @@ details.tip[open]{padding-bottom:12px}
 body.donker .tip{border-color:var(--tegen)}
 @keyframes tip{from{opacity:0;transform:translateY(8px)}}
 @media(prefers-reduced-motion:reduce){.tip{animation:none}}
+
+/* scorebord, qr-code en inpaklijst */
+.stand{list-style:none;padding:0;margin:0 0 18px;border-top:1.5px solid currentColor}
+.stand li{display:grid;grid-template-columns:2.1rem 1fr auto;gap:10px;align-items:center;padding:11px 8px 11px 4px;border-bottom:1.5px solid currentColor}
+.stand i{font:800 1.15rem/1 "Alegreya Sans",sans-serif;text-align:right}
+.stand b{font:400 1.4rem/1.1 "IM Fell Double Pica",serif;display:block;overflow-wrap:anywhere}
+.stand small{font:500 .95rem/1.2 "Alegreya Sans",sans-serif}
+.stand em{font:800 1.4rem/1 "Alegreya Sans",sans-serif}
+.stand .wij{background:var(--tegen);color:var(--acc)}
+.qrv{background:#fff;border:1.5px solid var(--ink);padding:4px;max-width:340px;margin:0 auto 14px}
+.qrv svg{display:block;width:100%;height:auto}
+.vink{display:flex;gap:14px;align-items:center;min-height:52px;padding:8px 2px;margin:0;cursor:pointer}
+.vink input{width:26px;height:26px;flex:none;margin:0;accent-color:var(--acc)}
+.onder{display:grid;gap:9px;margin-top:22px}

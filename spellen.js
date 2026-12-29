@@ -13,14 +13,20 @@ const letters = w => { const t = {}; for (const c of schoon(w)) t[c] = (t[c] || 
 const dagboek = (p, vraag, tekst) => { S.dag = S.dag.filter(d => d.p !== p.id); S.dag.push({ p: p.id, vraag, tekst }); };
 const echtLijst = () => `<details><summary>Echt en verzonnen</summary>${SP.echt.map(t => `<p style="margin-bottom:8px">${esc(t)}</p>`).join('')}</details>`;
 const geheimLijst = () => `<details><summary>De geheimen: ${S.geheim.length} van ${SP.geheimen.length}</summary>${SP.geheimen.map(g => `<p style="margin-bottom:8px"><b>${esc(g[1])}.</b> ${`${S.geheim.includes(g[0]) ? 'Gevonden: ' : 'Niet gevonden. Het was: '}<b>${esc(g[3])}</b>.`}</p>`).join('')}</details>`;
-const eind = (titel, html, col) => { S.uit = true; bewaar(); cameraUit(); return scherm({ kop: SP.naam, titel, donker: true, html: html + geheimLijst() + echtLijst(), knoppen: [['Maak ons aandenken', () => toonCollage(col())], ['Nieuw spel', () => { const id = S.spel; S = null; start(id); }, 'w']] }); };
+const deel = (n, van, max) => van ? max * Math.min(1, n / van) : 0; // stukje van de 100 punten voor het scorebord
+const woorden10 = () => deel(S.geheim.length, SP.geheimen.length, 10);
+const eind = (titel, html, col) => {
+  S.uit = true; const T = SP.regels, om = !!T.score; if (om) S.punten = Math.max(0, Math.min(100, Math.round(T.score()))); bewaar(); cameraUit(); T.aandenken = () => toonCollage(col()); if (om) bordBij([eigenRij()]);
+  const tel = om ? `<p>Voor het scorebord: <b class="gr">${S.punten}</b> van de 100 punten.</p><details><summary>Zo tellen de punten</summary>${T.telling.map(t => `<p style="margin-bottom:8px">${esc(t)}</p>`).join('')}</details>` : '';
+  return scherm({ kop: SP.naam, titel, donker: true, html: html + tel + geheimLijst() + echtLijst(), knoppen: [...(om ? [['Scorebord', () => bord()]] : []), ['Maak ons aandenken', () => T.aandenken()]], onder: [['Koffer inpakken', async () => { await inpakken(); T.slot(); }], ['Nieuw spel', () => { const id = S.spel; S = null; start(id); }]] });
+};
 
 // ================= De Derde Leugenaar
 REGELS.leugenaar = {
   begin() { S.x = { maan: S.mak ? 12 : 10, vol: S.mak ? 12 : 10, zei: {}, vlucht: 0, kaart: false, dekt: [], pog: 0 }; },
   async intro() {
     await gpsSlot(SP.start, { html: '<p>Het dossier gaat pas open bij de Stadswaag.</p>' });
-    await zegel([SP.t.brief], { titel: 'Laat de brief zien', html: '<p>Zoek de brief in de doos. Richt je camera op het teken onderaan.</p>' });
+    await brief({ titel: 'Laat de brief zien', html: '<p>Richt daarna je camera op het teken onderaan de brief, met het zwarte vak ernaast in beeld.</p>' });
     klokStart(BRIEF()); await lees('Aan wie dit vindt', SP.brief.map(esc), { donker: true, groot: true });
     await kijkglas({ titel: 'De sterrenkaart', html: '<p>Leg de sterrenkaart plat. Kijk erdoorheen met je telefoon en schrijf de namen bij de sterren.</p>', glas: SP.glas.ster, zoek: 'Richt op het teken onder de kaart, met de sterren in beeld.', zegt: 'Schrijf de namen over.', knop: 'We hebben alle namen', tips: { door: 'Lukt het niet? Ga gerust door. De plekken staan straks ook in de lijst op je telefoon.' } });
     S.x.kaart = true;
@@ -59,14 +65,16 @@ REGELS.leugenaar = {
     if (!r.dader) { this.kost(3); bewaar(); await lees('Mis', [`${esc(r.wie)} loog, maar niet hierom. De dader lacht en wint drie manen.`], { groot: 0 }); return S.x.maan <= 0 ? this.slot() : kaart(); }
     S.x.dader = true; bewaar(); await lees('Raak', [`Het was ${esc(r.wie)}.`, 'Twee anderen dekten de dader. Weten jullie wie? Elk goed antwoord is een punt. Je mag twee keer raden.'], { groot: 0, donker: true });
     for (let i = S.x.pog; i < 2; i++) {
-      const q = await camera({ titel: 'Wie dekte?', html: '<p>Leg een getuige neer, met de scherf <b>Dekte</b> er rechts naast.</p>', aantal: 2, knoppen: [['Overslaan', () => this.slot(), 'w']], tips: { id: 'dekte', t: ['Wie dekte, gaf een valse tip. En jullie weten nu hoe de dader eruitziet.', 'Leg de kaart van de dader neer en lees de tips van alle anderen. Klopt een tip niet met wat de dader droeg, dan loog die getuige.'], door: 'Lukt het niet? Sla het over. Het is alleen een extra punt.' }, beeld: (z, zeg) => { const c = paar(z); if (!c) { zeg('Leg ze naast elkaar.'); return; } const p = SP.plekken.find(x => x.z === c[0]); if (!p || c[1] !== SP.t.dekte) { zeg('Getuige links, scherf Dekte rechts.'); return; } if (p.dader || S.x.dekt.includes(p.id)) { zeg('Die hebben we al.'); return; } return p; } });
+      const q = await camera({ titel: 'Wie dekte?', html: '<p>Leg een getuige neer, met de scherf <b>Dekte</b> er rechts naast.</p>', aantal: 2, knoppen: [['Overslaan', () => this.slot(), 'w']], tips: { id: 'dekte', t: ['Wie dekte, gaf een valse tip. En jullie weten nu hoe de dader eruitziet.', 'Leg de kaart van de dader neer en lees de tips van alle anderen. Klopt een tip niet met wat de dader droeg, dan loog die getuige.'], door: 'Lukt het niet? Sla het over. Het levert alleen extra punten op.' }, beeld: (z, zeg) => { const c = paar(z); if (!c) { zeg('Leg ze naast elkaar.'); return; } const p = SP.plekken.find(x => x.z === c[0]); if (!p || c[1] !== SP.t.dekte) { zeg('Getuige links, scherf Dekte rechts.'); return; } if (p.dader || S.x.dekt.includes(p.id)) { zeg('Die hebben we al.'); return; } return p; } });
       S.x.pog = i + 1; const ja = !q.eerlijk; if (ja) S.x.dekt.push(q.id); bewaar(); await lees(ja ? 'Klopt' : 'Nee', [ja ? `${esc(q.wie)} dekte de dader.` : `${esc(q.wie)} was gewoon eerlijk.`], { groot: 0 });
     }
     this.slot();
   },
+  score() { const x = S.x, juist = SP.plekken.filter(p => x.zei[p.id] === p.eerlijk).length; return (x.dader ? 50 + deel(x.maan, x.vol, 30) + 5 * x.dekt.length : 4 * juist) + woorden10(); },
+  telling: ['De dader gevonden: 50 punten.', 'Manen over: tot 30 punten. Hoe minder jullie je vergisten, hoe meer.', 'Wie dekte de dader: 5 punten per getuige.', 'Verborgen woorden: tot 10 punten.', 'Is de dader ontsnapt? Dan telt elke getuige die jullie goed doorhadden voor 4 punten.', 'Snel lopen levert niets op, en tips kosten niets.'],
   slot() {
-    const w = S.x.dader, pt = w ? S.x.maan + S.x.dekt.length + S.geheim.length : S.geheim.length;
-    return eind(w ? 'De derde leugenaar' : 'De maan is donker', `<img class="held" src="img/${w ? 'raak' : 'leeg'}.webp" width="1080" height="1350" alt=""><p class="gr">${esc(w ? SP.ontknoping[0] : SP.ontknoping[1])}</p>${cijfers([[pt, 'punten'], [S.x.maan, 'manen over'], [klaarN(), 'getuigen bezocht']])}<p>${esc(SP.recept)}</p>`, () => ({ titel: SP.naam, tegels: S.fotos.map(f => { const p = SP.plekken.find(q => f.id.endsWith('/' + q.id)), d = S.dag.find(q => q.p === p.id); return { foto: f.id, kop: `${p.naam}: ${p.wie} ${p.eerlijk ? 'was eerlijk' : 'loog'}`, tekst: d && d.tekst ? `${d.vraag} ${d.tekst}` : `“${p.smoes}”` }; }), slot: w ? `Dader gepakt met ${S.x.maan} manen over. De negende getuige waren wij.` : 'De dader is ontsnapt. Wij waren de negende getuige.' }));
+    const w = S.x.dader;
+    return eind(w ? 'De derde leugenaar' : 'De maan is donker', `<img class="held" src="img/${w ? 'raak' : 'leeg'}.webp" width="1080" height="1350" alt=""><p class="gr">${esc(w ? SP.ontknoping[0] : SP.ontknoping[1])}</p>${cijfers([[S.x.maan, 'manen over'], [klaarN(), 'getuigen bezocht'], [S.geheim.length, 'verborgen woorden']])}<p>${esc(SP.recept)}</p>`, () => ({ titel: SP.naam, tegels: S.fotos.map(f => { const p = SP.plekken.find(q => f.id.endsWith('/' + q.id)), d = S.dag.find(q => q.p === p.id); return { foto: f.id, kop: `${p.naam}: ${p.wie} ${p.eerlijk ? 'was eerlijk' : 'loog'}`, tekst: d && d.tekst ? `${d.vraag} ${d.tekst}` : `“${p.smoes}”` }; }), slot: w ? `Dader gepakt met ${S.x.maan} manen over. De negende getuige waren wij.` : 'De dader is ontsnapt. Wij waren de negende getuige.' }));
   }
 };
 
@@ -75,10 +83,10 @@ REGELS.naamdieven = {
   begin() { S.x = { munt: S.mak ? 32 : 28, eig: {}, naam: {}, over: false, dossier: 0, gezien: [], meer: false }; },
   waarde: p => schud(SP.waarde, S.code + 'w')[SP.plekken.indexOf(p)], kaartG: p => schud(SP.grijs, S.code + 'g')[SP.plekken.indexOf(p)],
   async intro() {
-    await zegel([SP.t.brief], { titel: 'Post van Bureau Grijs', html: '<p>Zoek de grijze brief in de doos en richt op het stempel.</p>' });
+    await brief({ titel: 'Post van Bureau Grijs', html: '<p>Richt daarna je camera op het teken onderaan de brief, met het zwarte vak ernaast in beeld.</p>' });
     klokStart(BRIEF()); await lees('Beste bewoners', SP.brief.slice(1).map(esc), { donker: true });
     await lees('Verdeel de munten', [`Verdeel ${S.x.munt} munten zo eerlijk mogelijk. Leg de vier bodstenen klaar: 1, 2, 4 en 8. Daarmee leg je elk bod.`, 'Zijn aan het eind jullie plekken samen meer waard dan die van Grijs? Dan houdt Arnhem haar namen.', 'Onderweg mag je overleggen en munten weggeven. Op een plek niet meer.'], { groot: 0 });
-    S.x.meer = await kies({ kop: SP.naam, titel: 'Hoeveel telefoons?', html: `<p>Met meer telefoons ziet iedereen een ander stukje van het geheim. Laat de anderen dezelfde qr-code scannen en "Ik kijk mee" kiezen.</p><p>Spelcode: <b class="gr" style="letter-spacing:.14em">${S.code}</b></p>` }, ['Eén telefoon', 'Twee of meer']) === 1;
+    S.x.meer = await kies({ kop: SP.naam, titel: 'Hoeveel telefoons?', html: `<p>Met meer telefoons ziet iedereen een ander stukje van het geheim. Laat de anderen de qr-code op de omslag scannen en "Ik kijk mee" kiezen.</p><p>Spelcode: <b class="gr" style="letter-spacing:.14em">${S.code}</b></p>` }, ['Eén telefoon', 'Twee of meer']) === 1;
   },
   punten(w) { let n = 0; SP.plekken.forEach((p, i) => { if (S.x.eig[p.id] === w) n += this.waarde(p); }); for (const [a, b] of SP.lijn) if (S.x.eig[SP.plekken[a].id] === w && S.x.eig[SP.plekken[b].id] === w) n += 2; return n; },
   stand() { const e = Object.values(S.x.eig); return cijfers([[S.x.munt, 'munten samen'], [e.filter(x => x === 'wij').length, 'plekken van jullie'], [e.filter(x => x === 'grijs').length, 'van Grijs']]); },
@@ -128,6 +136,8 @@ REGELS.naamdieven = {
   },
   async naPlek() { if (alles()) { if (!S.x.over && S.x.munt >= 10 && Object.values(S.x.eig).includes('grijs')) return; await this.klaar(); return 'uit'; } },
   async klaar() { if (!alles() && await kies({ kop: SP.naam, titel: 'Nu al stoppen?', html: '<p>Plekken die jullie overslaan, gaan naar Grijs.</p>' }, ['Doorspelen', 'Stoppen en optellen']) === 0) return kaart(); for (const p of SP.plekken) if (!S.x.eig[p.id]) { S.x.eig[p.id] = 'grijs'; S.x.naam[p.id] = schud(SP.grijzenaam, S.code + 'n')[SP.plekken.indexOf(p)]; } this.slot(); },
+  score() { const a = this.punten('wij'), b = this.punten('grijs'); return deel(a, a + b, 90) + woorden10(); },
+  telling: ['Jullie deel van alle punten in de stad: tot 90 punten. Boven de 45 hebben jullie gewonnen van Grijs.', 'Verborgen woorden: tot 10 punten.', 'Snel lopen levert niets op, en tips kosten niets.'],
   slot() { const a = this.punten('wij'), b = this.punten('grijs'), w = a > b; return eind(w ? 'Arnhem houdt haar namen' : 'Alles wordt grijs', `${cijfers([[a, 'punten voor jullie'], [b, 'punten voor Grijs']])}<p class="gr">${w ? 'Het bureau trekt zich terug. Voorlopig.' : a === b ? 'Gelijk is voor Grijs. Zo staat het in artikel 14.' : 'Bureau Grijs wint. Maar jullie borden heeft het niet.'}</p><p>Elke plek telt voor zijn geheime waarde. Twee verbonden plekken van dezelfde eigenaar geven twee punten extra.</p><ul class="lijst">${SP.plekken.map(p => `<li><div class="rij"><span><b>${esc(S.x.naam[p.id])}</b><small>${esc(p.naam)}</small></span><em>${S.x.eig[p.id] === 'wij' ? 'jullie' : 'Grijs'}, ${this.waarde(p)}</em></div></li>`).join('')}</ul>`, () => ({ titel: SP.naam, tegels: S.fotos.map(f => { const p = SP.plekken.find(q => f.id.endsWith('/' + q.id)); return { foto: f.id, kop: p.naam, tekst: S.x.eig[p.id] === 'wij' ? `heet voortaan ${S.x.naam[p.id]}` : `volgens Grijs: ${S.x.naam[p.id]}` }; }), slot: w ? `${a} tegen ${b}. Arnhem houdt haar namen.` : `${a} tegen ${b}. Grijs won, maar deze namen zijn van ons.` })); }
 };
 
@@ -135,7 +145,7 @@ REGELS.naamdieven = {
 REGELS.woordenboek = {
   begin() { S.x = { weg: [], goed: 0, woorden: [], wissel: false, tegoed: 0, doel: S.mak ? 7 : 9 }; },
   async intro() {
-    await zegel([SP.t.brief], { titel: 'Zoek de laatste bladzijde', html: '<p>Zoek de brief van de drukker en richt op het teken.</p>' });
+    await brief({ titel: 'De laatste bladzijde', html: '<p>Richt daarna je camera op het teken onder de brief van de drukker, met het zwarte vak ernaast in beeld.</p>' });
     klokStart(BRIEF()); await lees('Vind je dit boek', SP.brief.slice(1).map(esc), { donker: true });
     await lees('Splits je team', ['Maak twee helften: <b>links</b> en <b>rechts</b>. Leg de zes scherven met de tekens omlaag op tafel, of in je jaszak.', `Bij elke halte bedenkt elke helft één nieuw woord. De andere helft raadt wat het betekent. Na zes haltes moeten er ${S.x.doel} van de 12 goed zijn.`, 'Let op je letterkast. Na elke halte verdwijnt er een letter, voor altijd.'], { groot: 0 });
   },
@@ -193,6 +203,8 @@ REGELS.woordenboek = {
     ];
   },
   naPlek() { if (klaarN() >= 6) { this.slot(); return 'uit'; } },
+  score() { return deel(S.x.woorden.filter(q => q.goed).length, 12, 90) + woorden10(); },
+  telling: ['Woorden die de andere helft goed raadde: samen tot 90 punten.', 'Verborgen woorden: tot 10 punten.', 'Snel lopen levert niets op, en tips kosten niets.'],
   slot() { const x = S.x, w = x.goed = x.woorden.filter(q => q.goed).length, win = w >= x.doel; return eind(win ? 'Het boek is terug' : 'Het boek blijft dicht', `${cijfers([[w, 'woorden goed'], [x.weg.length, 'letters kwijt']])}<p class="gr">${w >= 11 ? 'Meesterdrukker. Zo goed kende niemand elkaar.' : win ? 'De stad geeft het woordenboek vrij.' : 'De stad houdt het boek nog even verboden. Jullie woorden bestaan nu wel.'}</p><ul class="lijst">${x.woorden.filter(q => q.w).map(q => `<li><div class="rij"><span><b>${esc(q.w)}</b><small>${esc(q.bet)}</small></span><em>${q.goed ? '✓' : ''}</em></div></li>`).join('')}</ul>`, () => ({ titel: SP.naam, tegels: S.fotos.map(f => { const p = SP.plekken.find(q => f.id.endsWith('/' + q.id)), ws = x.woorden.filter(q => q.p === p.id && q.w); return { foto: f.id, kop: p.naam, tekst: ws.map(q => `${q.w}: ${q.bet}.`).join(' ') }; }), slot: `${w} nieuwe woorden die sinds vandaag bestaan.` })); }
 };
 // goed bijhouden zonder dubbel tellen
@@ -202,7 +214,7 @@ const _stand = REGELS.woordenboek.stand; REGELS.woordenboek.stand = function () 
 REGELS.wachtte = {
   begin() { S.x = { strook: [], woorden: [], letters: [], drager: {} }; },
   async intro() {
-    await zegel([SP.t.brief], { titel: 'De eerste kaart', html: '<p>Zoek de kaart met de lege stoel en richt op het teken.</p>' });
+    await brief({ titel: 'De eerste brief', html: '<p>Richt daarna je camera op het teken op de brief, met het zwarte vak ernaast in beeld.</p>' });
     await lees('Je zoekt één woord', SP.brief.slice(1).map(esc), { groot: 0 });
     await lees('Afspraken', SP.gedrag.map(esc), { knop: 'Daar houden wij ons aan' });
   },
@@ -269,7 +281,7 @@ REGELS.wachtte = {
 REGELS.gilde = {
   begin() { S.x = { keus: {}, straf: 0, brouw: null, pog: 0 }; },
   async intro() {
-    await zegel([SP.t.brief], { titel: 'Zoek het teken', html: '<p>Zoek de kaart zonder afzender en richt op het teken.</p>' });
+    await brief({ titel: 'De brief zonder afzender', html: '<p>Richt daarna je camera op het teken op de brief, met het zwarte vak ernaast in beeld.</p>' });
     klokStart(BRIEF()); await lees('Zoek ons niet', SP.brief.slice(1).map(esc), { donker: true, groot: true });
     await lees('Wat er echt gebeurde, en wat niet', SP.verhaal.map(esc), {});
     await lees('Pak een stok', ['Neem een rechte stok of een potlood. Na elke plek krijgt hij een band. Zo onthoudt hij wat jullie kozen.', 'Op elke kaart staan drie verhalen: één is waar, één is een oude sage, één heeft het Gilde verzonnen. Vind het ware verhaal.', `Zes van de acht goed en het juiste recept: dan horen jullie erbij.`], { groot: 0 });
@@ -298,6 +310,8 @@ REGELS.gilde = {
     while (!S.x.brouw) { const q = await camera({ titel: 'Leg het recept', aantal: 2, html: '<p>Twee stoffen naast elkaar.</p>', tips: { id: 'brouw', t: ['Het recept bestaat uit de twee stoffen die het vaakst om jullie stok zitten.', () => `Om jullie stok zitten: ${Object.entries(t).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${v} keer`).join(', ')}. Leg de twee bovenste scherven naast elkaar. Zijn er stoffen die even vaak voorkomen? Kies dan samen.`], door: 'Wil de camera niet? Tik op "Camera werkt niet?" en typ de getallen onder de twee tekens, met een spatie ertussen.' }, beeld: (z, zeg) => { const c = paar(z), i = c ? c.map(a => SP.t.stof.indexOf(a)) : []; if (!c || i.includes(-1)) { zeg('Leg twee stoffen naast elkaar.'); return; } return i.map(j => SP.stof[j]); } }); if (SP.recept.every(r => q.includes(r))) { S.x.brouw = 'ja'; } else { S.x.pog++; if (S.x.pog === 1) { S.x.straf++; bewaar(); await lees('Het blijft stil', ['Geen schuim, geen kleur. Dat kost een ster. Je mag het nog één keer proberen.'], { groot: 0 }); } else S.x.brouw = 'nee'; } bewaar(); }
     if (S.x.brouw === 'ja') await toon({ kop: SP.naam, titel: 'Het schuimt', html: `<div class="schuim">${Array.from({ length: 34 }, (_, i) => `<i style="left:${(i * 37) % 100}%;width:${14 + (i * 13) % 34}px;height:${14 + (i * 13) % 34}px;animation-delay:${((i * 7) % 26) / 10}s"></i>`).join('')}</div>` }); this.slot();
   },
+  score() { return deel(SP.plekken.filter(p => S.x.keus[p.id] === p.waar).length, 8, 70) + (S.x.brouw === 'ja' ? 20 : 0) + woorden10() - 5 * S.x.straf; },
+  telling: ['Ware verhalen gevonden: tot 70 punten.', 'Het recept geslaagd: 20 punten.', 'Verborgen woorden: tot 10 punten.', 'Een strafpunt kost 5 punten.', 'Snel lopen levert niets op, en tips kosten niets.'],
   slot() {
     const n = this.sterren(), w = n >= (S.mak ? 5 : 6) && S.x.brouw === 'ja'; return eind(w ? 'Welkom bij het Gilde' : 'Nog geen lid', `${cijfers([[n, 'sterren van de 8'], [S.x.brouw === 'ja' ? 'Ja' : 'Nee', 'recept geslaagd']])}<p class="gr">${w ? 'Jullie weten nu meer dan de meeste mensen in deze stad. Zwijg erover.' : 'Het Gilde houdt jullie in de gaten. Dat is een compliment.'}</p><details><summary>Het drankje, voor thuis</summary>${SP.drank.map(t => `<p style="margin-bottom:8px">${esc(t)}</p>`).join('')}</details><ul class="lijst">${SP.plekken.map(p => `<li><div class="rij"><span><b>${esc(p.naam)}</b><small>Waar was ${'ABC'[p.volgorde.indexOf('W')]}, bij ${esc(p.waar)}. ${esc(p.uitleg)}</small></span><em>${S.x.keus[p.id] === p.waar ? '★' : ''}</em></div></li>`).join('')}</ul>`, () => ({ titel: SP.naam, tegels: S.fotos.map(f => { const p = SP.plekken.find(q => f.id.endsWith('/' + q.id)), d = S.dag.find(q => q.p === p.id); return { foto: f.id, kop: p.naam, tekst: d && d.tekst ? `Verzonnen door ons: ${d.tekst}` : p.verhalen[p.volgorde.indexOf('W')] }; }), slot: w ? `${n} sterren. Lid van het Stille Gilde.` : `${n} sterren. Kandidaat voor het Stille Gilde.` }));
   }

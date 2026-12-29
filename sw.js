@@ -1,7 +1,7 @@
 // Bewaart het spel op de telefoon, zodat het ook zonder bereik doorgaat.
 // Eerst de kern, daarna alleen wat het gekozen spel nodig heeft.
-const V = 'stadsspel-8';
-const KERN = ['./', 'index.html', 'stijl.css', 'oog.js', 'kijker.js', 'inhoud.js', 'app.js', 'spellen.js', 'manifest.webmanifest', 'img/icoon.png', ...['fell', 'fell-i', 'aleg', 'aleg-i', 'sans5', 'sans8'].map(n => `font/${n}.woff2`)];
+const V = 'stadsspel-9';
+const KERN = ['./', 'index.html', 'stijl.css', 'oog.js', 'kijker.js', 'inhoud.js', 'app.js', 'spellen.js', 'qr.js', 'bord.js', 'codes.json', 'manifest.webmanifest', 'img/icoon.png', ...['fell', 'fell-i', 'aleg', 'aleg-i', 'sans5', 'sans8'].map(n => `font/${n}.woff2`)];
 const SPEL = { leugenaar: ['img/leugenaar.webp', 'img/raak.webp', 'img/leeg.webp'], naamdieven: ['img/naamdieven.webp'], woordenboek: ['img/woordenboek.webp', 'woorden.bin'], wachtte: ['img/wachtte.webp', 'woorden.bin'], gilde: ['img/gilde.webp'] };
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(KERN)).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('stadsspel-') && x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())));

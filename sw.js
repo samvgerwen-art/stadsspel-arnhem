@@ -1,6 +1,6 @@
 // Bewaart het spel op de telefoon, zodat het ook zonder bereik doorgaat.
 // Eerst de kern, daarna alleen wat het gekozen spel nodig heeft.
-const V = 'stadsspel-6';
+const V = 'stadsspel-7';
 const KERN = ['./', 'index.html', 'stijl.css', 'oog.js', 'kijker.js', 'inhoud.js', 'app.js', 'spellen.js', 'manifest.webmanifest', 'img/icoon.png', ...['fell', 'fell-i', 'aleg', 'aleg-i', 'sans5', 'sans8'].map(n => `font/${n}.woff2`)];
 const SPEL = { leugenaar: ['img/leugenaar.webp', 'img/raak.webp', 'img/leeg.webp'], naamdieven: ['img/naamdieven.webp'], woordenboek: ['img/woordenboek.webp', 'woorden.bin'], wachtte: ['img/wachtte.webp', 'woorden.bin'], gilde: ['img/gilde.webp'] };
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(KERN)).then(() => self.skipWaiting())));
